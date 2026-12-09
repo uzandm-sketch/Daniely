@@ -1,0 +1,149 @@
+[
+  {
+    "id": "trilogy-round-round",
+    "cut": "round",
+    "side": "round",
+    "names": [
+      "Trilogie de brillants ronds",
+      "טרילוגיית יהלומים עגולים",
+      "Round brilliant trilogy"
+    ],
+    "sides": [
+      "Brillants ronds",
+      "יהלומים עגולים",
+      "Round brilliants"
+    ],
+    "description": [
+      "Deux brillants de moindre diamètre prolongent le rond central sur un anneau poli.",
+      "שני יהלומים עגולים קטנים יותר ממשיכים את קו היהלום המרכזי על חישוק מלוטש.",
+      "Two smaller round brilliants flank the centre stone on a polished band."
+    ],
+    "centreVertices": 1392
+  },
+  {
+    "id": "trilogy-oval-pear",
+    "cut": "oval",
+    "side": "pear",
+    "names": [
+      "Trilogie ovale et poires",
+      "טרילוגיית אובל וטיפות",
+      "Oval and pear trilogy"
+    ],
+    "sides": [
+      "Poires",
+      "טיפות",
+      "Pears"
+    ],
+    "description": [
+      "Les deux poires encadrent l’ovale, leurs pointes tournées vers les épaules.",
+      "שני יהלומי טיפה מקיפים את היהלום האובלי, וחודיהם פונים לכתפי הטבעת.",
+      "Two pear-cut diamonds frame the oval, their tips pointing towards the shoulders."
+    ],
+    "centreVertices": 1392
+  },
+  {
+    "id": "trilogy-emerald-trapezoid",
+    "cut": "emerald",
+    "side": "trapezoid",
+    "names": [
+      "Trilogie taille émeraude et trapèzes",
+      "טרילוגיית אמרלד וטרפזים",
+      "Emerald-cut and trapezoid trilogy"
+    ],
+    "sides": [
+      "Trapèzes",
+      "טרפזים",
+      "Trapezoids"
+    ],
+    "description": [
+      "Les facettes en gradins des trapèzes reprennent les lignes du centre taille émeraude.",
+      "פאות המדרגה של הטרפזים ממשיכות את קווי היהלום המרכזי בחיתוך אמרלד.",
+      "Step-cut trapezoids echo the lines of the emerald-cut centre."
+    ],
+    "centreVertices": 834
+  },
+  {
+    "id": "trilogy-radiant-baguette",
+    "cut": "radiant",
+    "side": "baguette",
+    "names": [
+      "Trilogie radiant et baguettes effilées",
+      "טרילוגיית רדיאנט ובגטים מתחדדים",
+      "Radiant and tapered baguette trilogy"
+    ],
+    "sides": [
+      "Baguettes effilées",
+      "בגטים מתחדדים",
+      "Tapered baguettes"
+    ],
+    "description": [
+      "Deux baguettes s’affinent vers le corps de bague de part et d’autre du radiant.",
+      "משני צידי הרדיאנט שני בגטים ההולכים וצרים לעבר החישוק.",
+      "A baguette on either side of the radiant tapers towards the band."
+    ],
+    "centreVertices": 504
+  },
+  {
+    "id": "trilogy-cushion-trillion",
+    "cut": "cushion",
+    "side": "trillion",
+    "names": [
+      "Trilogie coussin et trillions",
+      "טרילוגיית קושן וטריליונים",
+      "Cushion and trillion trilogy"
+    ],
+    "sides": [
+      "Trillions",
+      "טריליונים",
+      "Trillions"
+    ],
+    "description": [
+      "Les trois angles de chaque trillion soulignent les coins arrondis du coussin.",
+      "שלוש הפינות של כל טריליון מדגישות את הפינות המעוגלות של הקושן.",
+      "The three corners of each trillion frame the softly rounded cushion."
+    ],
+    "centreVertices": 528
+  },
+  {
+    "id": "trilogy-marquise-pear",
+    "cut": "marquise",
+    "side": "pear",
+    "names": [
+      "Trilogie marquise et poires",
+      "טרילוגיית מרקיזה וטיפות",
+      "Marquise and pear trilogy"
+    ],
+    "sides": [
+      "Poires",
+      "טיפות",
+      "Pears"
+    ],
+    "description": [
+      "La marquise suit l’axe du doigt. Les deux poires se placent en travers, pointes vers l’anneau.",
+      "המרקיזה מונחת לאורך האצבע. שני יהלומי הטיפה מונחים לרוחב וחודיהם פונים אל החישוק.",
+      "The marquise lies along the finger. The pear-cut sides point outwards across the band."
+    ],
+    "centreVertices": 1392
+  },
+  {
+    "id": "trilogy-princess-princess",
+    "cut": "princess",
+    "side": "princess",
+    "names": [
+      "Trilogie de tailles princesse",
+      "טרילוגיית יהלומים בחיתוך פרינסס",
+      "Princess-cut trilogy"
+    ],
+    "sides": [
+      "Tailles princesse",
+      "יהלומי פרינסס",
+      "Princess cuts"
+    ],
+    "description": [
+      "Trois diamants carrés sont alignés bord à bord. Les angles des deux princesses latérales suivent la ligne des épaules.",
+      "שלושה יהלומים מרובעים משובצים זה לצד זה. פינות יהלומי הפרינסס הצדדיים עוקבות אחר קו כתפי הטבעת.",
+      "Three square diamonds sit edge to edge, with the corners of the princess-cut sides aligned along the shoulders."
+    ],
+    "centreVertices": 768
+  }
+]

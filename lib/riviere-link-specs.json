@@ -1,0 +1,38 @@
+{
+  "round-prong": {
+    "width": 3.0,
+    "length": 3.0,
+    "pitch": 3.56,
+    "carats": 0.095501
+  },
+  "round-bezel": {
+    "width": 3.0,
+    "length": 3.0,
+    "pitch": 3.56,
+    "carats": 0.095501
+  },
+  "oval": {
+    "width": 3.0,
+    "length": 3.999999,
+    "pitch": 4.559999,
+    "carats": 0.127286
+  },
+  "marquise": {
+    "width": 3.0,
+    "length": 6.000014,
+    "pitch": 6.560014,
+    "carats": 0.171054
+  },
+  "pear": {
+    "width": 3.0,
+    "length": 4.640532,
+    "pitch": 5.200532,
+    "carats": 0.136245
+  },
+  "emerald": {
+    "width": 3.0,
+    "length": 4.2,
+    "pitch": 4.76,
+    "carats": 0.239848
+  }
+}

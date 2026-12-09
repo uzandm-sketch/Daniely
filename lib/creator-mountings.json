@@ -1,0 +1,222 @@
+{
+  "asscher": {
+    "1": {
+      "halfHead": 3.05,
+      "volume": 186.24
+    },
+    "2": {
+      "halfHead": 3.79,
+      "volume": 203.59
+    },
+    "3": {
+      "halfHead": 4.31,
+      "volume": 226.07
+    },
+    "4": {
+      "halfHead": 4.75,
+      "volume": 243.97
+    },
+    "1.5": {
+      "halfHead": 3.33,
+      "volume": 196.16
+    }
+  },
+  "cushion": {
+    "1": {
+      "halfHead": 3.09,
+      "volume": 192.98
+    },
+    "2": {
+      "halfHead": 3.82,
+      "volume": 225.25
+    },
+    "3": {
+      "halfHead": 4.3,
+      "volume": 254.17
+    },
+    "4": {
+      "halfHead": 4.71,
+      "volume": 275.84
+    },
+    "1.5": {
+      "halfHead": 3.53,
+      "volume": 215.58
+    }
+  },
+  "emerald": {
+    "1": {
+      "halfHead": 2.89,
+      "volume": 188.45
+    },
+    "2": {
+      "halfHead": 3.72,
+      "volume": 216.1
+    },
+    "3": {
+      "halfHead": 3.87,
+      "volume": 224.12
+    },
+    "4": {
+      "halfHead": 4.26,
+      "volume": 250.87
+    },
+    "1.5": {
+      "halfHead": 3.14,
+      "volume": 196.38
+    }
+  },
+  "heart": {
+    "1": {
+      "halfHead": 3.43,
+      "volume": 178.53
+    },
+    "2": {
+      "halfHead": 4.59,
+      "volume": 203.75
+    },
+    "3": {
+      "halfHead": 5.15,
+      "volume": 220.19
+    },
+    "4": {
+      "halfHead": 5.52,
+      "volume": 236.02
+    },
+    "1.5": {
+      "halfHead": 3.96,
+      "volume": 189.94
+    }
+  },
+  "marquise": {
+    "1": {
+      "halfHead": 3.17,
+      "volume": 201.41
+    },
+    "2": {
+      "halfHead": 3.79,
+      "volume": 235.04
+    },
+    "3": {
+      "halfHead": 4.29,
+      "volume": 265.81
+    },
+    "4": {
+      "halfHead": 4.82,
+      "volume": 312.51
+    },
+    "1.5": {
+      "halfHead": 3.63,
+      "volume": 233.77
+    }
+  },
+  "oval": {
+    "1": {
+      "halfHead": 3.3,
+      "volume": 195.74
+    },
+    "2": {
+      "halfHead": 3.84,
+      "volume": 236.48
+    },
+    "3": {
+      "halfHead": 4.67,
+      "volume": 278.03
+    },
+    "4": {
+      "halfHead": 5.22,
+      "volume": 319.97
+    },
+    "1.5": {
+      "halfHead": 3.57,
+      "volume": 204.89
+    }
+  },
+  "pear": {
+    "1": {
+      "halfHead": 2.96,
+      "volume": 171.22
+    },
+    "2": {
+      "halfHead": 3.76,
+      "volume": 204.32
+    },
+    "3": {
+      "halfHead": 4.29,
+      "volume": 231.39
+    },
+    "4": {
+      "halfHead": 4.56,
+      "volume": 248.02
+    },
+    "1.5": {
+      "halfHead": 3.5,
+      "volume": 187.99
+    }
+  },
+  "princess": {
+    "1": {
+      "halfHead": 3.46,
+      "volume": 196.25
+    },
+    "2": {
+      "halfHead": 4.35,
+      "volume": 228.42
+    },
+    "3": {
+      "halfHead": 4.91,
+      "volume": 260.95
+    },
+    "4": {
+      "halfHead": 5.41,
+      "volume": 299.98
+    },
+    "1.5": {
+      "halfHead": 3.88,
+      "volume": 214.26
+    }
+  },
+  "radiant": {
+    "1": {
+      "halfHead": 2.92,
+      "volume": 185.29
+    },
+    "2": {
+      "halfHead": 3.48,
+      "volume": 208.15
+    },
+    "3": {
+      "halfHead": 3.91,
+      "volume": 220.06
+    },
+    "4": {
+      "halfHead": 4.29,
+      "volume": 236.27
+    },
+    "1.5": {
+      "halfHead": 3.22,
+      "volume": 199.37
+    }
+  },
+  "round": {
+    "1": {
+      "halfHead": 3.26,
+      "volume": 191.18
+    },
+    "2": {
+      "halfHead": 4.01,
+      "volume": 222.05
+    },
+    "3": {
+      "halfHead": 4.61,
+      "volume": 266.01
+    },
+    "4": {
+      "halfHead": 5.11,
+      "volume": 306.62
+    },
+    "1.5": {
+      "halfHead": 3.71,
+      "volume": 209.49
+    }
+  }
+}

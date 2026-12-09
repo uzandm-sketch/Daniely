@@ -1,0 +1,60 @@
+{
+  "round": {
+    "1": {"lengthMm": 6.5, "widthMm": 6.5, "actualCt": 1.03, "yellow14": 2.61, "yellow18": 3.12, "white14X1": 2.55, "white14PdW": 2.91},
+    "1.5": {"lengthMm": 7.4, "widthMm": 7.4, "actualCt": 1.52, "yellow14": 2.91, "yellow18": 3.48, "white14X1": 2.85, "white14PdW": 3.24},
+    "2": {"lengthMm": 8, "widthMm": 8, "actualCt": 1.92, "yellow14": 2.94, "yellow18": 3.52, "white14X1": 2.88, "white14PdW": 3.28},
+    "3": {"lengthMm": 9.2, "widthMm": 9.2, "actualCt": 2.92, "yellow14": 3.29, "yellow18": 3.93, "white14X1": 3.22, "white14PdW": 3.67},
+    "4": {"lengthMm": 10.2, "widthMm": 10.2, "actualCt": 3.98, "yellow14": 3.7, "yellow18": 4.43, "white14X1": 3.62, "white14PdW": 4.13}
+  },
+  "oval": {
+    "1": {"lengthMm": 8, "widthMm": 6, "actualCt": 1.09, "yellow14": 2.61, "yellow18": 3.12, "white14X1": 2.56, "white14PdW": 2.91},
+    "1.5": {"lengthMm": 9, "widthMm": 6.5, "actualCt": 1.55, "yellow14": 2.76, "yellow18": 3.3, "white14X1": 2.7, "white14PdW": 3.08},
+    "2": {"lengthMm": 10, "widthMm": 7, "actualCt": 2.12, "yellow14": 2.61, "yellow18": 3.12, "white14X1": 2.56, "white14PdW": 2.91},
+    "3": {"lengthMm": 11, "widthMm": 8.5, "actualCt": 3.01, "yellow14": 3.21, "yellow18": 3.84, "white14X1": 3.14, "white14PdW": 3.58},
+    "4": {"lengthMm": 12, "widthMm": 9.5, "actualCt": 4.1, "yellow14": 3.21, "yellow18": 3.84, "white14X1": 3.14, "white14PdW": 3.58}
+  },
+  "pear": {
+    "1": {"lengthMm": 8.5, "widthMm": 5.5, "actualCt": 0.95, "yellow14": 2.35, "yellow18": 2.81, "white14X1": 2.3, "white14PdW": 2.62},
+    "1.5": {"lengthMm": 9.5, "widthMm": 6.5, "actualCt": 1.49, "yellow14": 2.64, "yellow18": 3.16, "white14X1": 2.58, "white14PdW": 2.94},
+    "2": {"lengthMm": 11, "widthMm": 7, "actualCt": 1.99, "yellow14": 2.76, "yellow18": 3.3, "white14X1": 2.7, "white14PdW": 3.08},
+    "3": {"lengthMm": 13, "widthMm": 8, "actualCt": 3.07, "yellow14": 3.1, "yellow18": 3.71, "white14X1": 3.04, "white14PdW": 3.46},
+    "4": {"lengthMm": 14, "widthMm": 8.5, "actualCt": 3.96, "yellow14": 3.21, "yellow18": 3.84, "white14X1": 3.15, "white14PdW": 3.59}
+  },
+  "marquise": {
+    "1": {"lengthMm": 10.5, "widthMm": 5.25, "actualCt": 0.94, "yellow14": 2.89, "yellow18": 3.46, "white14X1": 2.83, "white14PdW": 3.23},
+    "1.5": {"lengthMm": 12.5, "widthMm": 6, "actualCt": 1.47, "yellow14": 3.22, "yellow18": 3.85, "white14X1": 3.15, "white14PdW": 3.59},
+    "2": {"lengthMm": 13.5, "widthMm": 6.75, "actualCt": 2.01, "yellow14": 3.22, "yellow18": 3.86, "white14X1": 3.15, "white14PdW": 3.59},
+    "3": {"lengthMm": 15.5, "widthMm": 7.75, "actualCt": 3, "yellow14": 3.7, "yellow18": 4.43, "white14X1": 3.63, "white14PdW": 4.13},
+    "4": {"lengthMm": 16.4, "widthMm": 8.71, "actualCt": 4, "yellow14": 4.39, "yellow18": 5.26, "white14X1": 4.3, "white14PdW": 4.9}
+  },
+  "emerald": {
+    "1": {"lengthMm": 7, "widthMm": 5, "actualCt": 1.02, "yellow14": 2.51, "yellow18": 3.0, "white14X1": 2.46, "white14PdW": 2.8},
+    "1.5": {"lengthMm": 8, "widthMm": 5.5, "actualCt": 1.48, "yellow14": 2.73, "yellow18": 3.26, "white14X1": 2.67, "white14PdW": 3.04},
+    "2": {"lengthMm": 8.5, "widthMm": 6.5, "actualCt": 2.08, "yellow14": 2.93, "yellow18": 3.5, "white14X1": 2.86, "white14PdW": 3.26},
+    "3": {"lengthMm": 9.5, "widthMm": 7, "actualCt": 2.98, "yellow14": 3.04, "yellow18": 3.64, "white14X1": 2.98, "white14PdW": 3.4}
+  },
+  "radiant": {
+    "1": {"lengthMm": 7, "widthMm": 5, "actualCt": 1.16, "yellow14": 2.48, "yellow18": 2.97, "white14X1": 2.43, "white14PdW": 2.77},
+    "1.5": {"lengthMm": 7.5, "widthMm": 5.5, "actualCt": 1.56, "yellow14": 2.66, "yellow18": 3.18, "white14X1": 2.6, "white14PdW": 2.96},
+    "2": {"lengthMm": 8, "widthMm": 6, "actualCt": 1.98, "yellow14": 2.84, "yellow18": 3.4, "white14X1": 2.78, "white14PdW": 3.17},
+    "3": {"lengthMm": 9, "widthMm": 7, "actualCt": 3.03, "yellow14": 3.01, "yellow18": 3.6, "white14X1": 2.94, "white14PdW": 3.36}
+  },
+  "asscher": {
+    "1": {"lengthMm": 6, "widthMm": 6, "actualCt": 1.09, "yellow14": 2.66, "yellow18": 3.18, "white14X1": 2.6, "white14PdW": 2.96},
+    "1.5": {"lengthMm": 6.5, "widthMm": 6.5, "actualCt": 1.42, "yellow14": 2.86, "yellow18": 3.42, "white14X1": 2.8, "white14PdW": 3.19},
+    "2": {"lengthMm": 7.5, "widthMm": 7.5, "actualCt": 2.09, "yellow14": 2.95, "yellow18": 3.53, "white14X1": 2.89, "white14PdW": 3.29},
+    "3": {"lengthMm": 8.5, "widthMm": 8.5, "actualCt": 3.1, "yellow14": 3.34, "yellow18": 4.0, "white14X1": 3.27, "white14PdW": 3.73}
+  },
+  "princess": {
+    "1": {"lengthMm": 5.5, "widthMm": 5.5, "actualCt": 1.04, "yellow14": 2.64, "yellow18": 3.16, "white14X1": 2.59, "white14PdW": 2.95},
+    "1.5": {"lengthMm": 6, "widthMm": 6, "actualCt": 1.35, "yellow14": 2.9, "yellow18": 3.47, "white14X1": 2.84, "white14PdW": 3.23},
+    "2": {"lengthMm": 6.8, "widthMm": 6.8, "actualCt": 1.94, "yellow14": 3.11, "yellow18": 3.72, "white14X1": 3.05, "white14PdW": 3.47},
+    "3": {"lengthMm": 7.8, "widthMm": 7.8, "actualCt": 3.03, "yellow14": 3.56, "yellow18": 4.27, "white14X1": 3.49, "white14PdW": 3.98}
+  },
+  "heart": {
+    "1": {"lengthMm": 6.4, "widthMm": 6.4, "actualCt": 0.93, "yellow14": 2.4, "yellow18": 2.87, "white14X1": 2.35, "white14PdW": 2.68},
+    "1.5": {"lengthMm": 7.5, "widthMm": 7.5, "actualCt": 1.39, "yellow14": 2.58, "yellow18": 3.09, "white14X1": 2.53, "white14PdW": 2.88},
+    "2": {"lengthMm": 8.4, "widthMm": 8.4, "actualCt": 2.12, "yellow14": 2.81, "yellow18": 3.36, "white14X1": 2.75, "white14PdW": 3.14},
+    "3": {"lengthMm": 9.5, "widthMm": 9.5, "actualCt": 3.03, "yellow14": 3.05, "yellow18": 3.65, "white14X1": 2.98, "white14PdW": 3.4}
+  }
+}

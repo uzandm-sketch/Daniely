@@ -1,0 +1,169 @@
+--- a/lib/orbit/model.ts
++++ b/lib/orbit/model.ts
+@@ -7,6 +7,7 @@
+   ringEngraving?: boolean;
+   // Half-open index interval for the measured pavé shoulder’s polished metal.
+   workshopShoulderIndices?: [number, number];
++  sampleClawReflection?: boolean;
+   clawPolishZ?: [number, number];
+   engravingPlacement?: {scale: number; centerY: number};
+   metal: Float32Array;
+--- a/app/orbit-stage.tsx
++++ b/app/orbit-stage.tsx
+@@ -314,6 +314,7 @@
+         for (let i=2;i<base.metal.length;i+=6) apex=Math.max(apex,base.metal[i]);
+         const shift = model.diamond[2]-base.diamond[2];
+         const diameter = 1.4*Math.cbrt((carat ?? 1)/4);
++        model.sampleClawReflection = !setting && !customize && carat === 4 && path.startsWith(roundSolitaireModelDirectory + "/");
+         model.clawPolishZ = [apex+shift-.79*diameter, apex+shift-.40*diameter];
+       }
+       model.ringEngraving=Boolean(cut);
+--- a/lib/orbit/webgl.ts
++++ b/lib/orbit/webgl.ts
+@@ -39,7 +39,9 @@
+   }
+   function buffer() { const b=gl.createBuffer()!; buffers.push(b); return b; }
+   try {
+-    const metal=makeProgram(shaders.metal), gem=makeProgram(tone?shaders.diamondShader(tone):shaders.diamond);
++    const derivatives=gl.getExtension("OES_standard_derivatives");
++    const metalSource=derivatives ? "#extension GL_OES_standard_derivatives : enable\n#define CLAW_PIXEL_FOOTPRINT\n"+shaders.metal : shaders.metal;
++    const metal=makeProgram(metalSource), gem=makeProgram(tone?shaders.diamondShader(tone):shaders.diamond);
+     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
+     texture(0,gl.LINEAR);
+     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,room);
+@@ -136,6 +138,7 @@
+           gl.uniform1i(gl.getUniformLocation(metal,"bandProbe"),7);
+           bandProbeReady=true;
+         }
++        gl.uniform1i(gl.getUniformLocation(metal,"sampleClawReflection"),model.sampleClawReflection ? 1 : 0);
+         gl.uniform2f(gl.getUniformLocation(metal,"clawPolishZ"),model.clawPolishZ?.[0] ?? 1e4,model.clawPolishZ?.[1] ?? 1e4+1);
+         gl.uniform1i(gl.getUniformLocation(metal,"engravedRing"),model.ringEngraving ? 1 : 0);
+         gl.uniform2f(gl.getUniformLocation(metal,"engravingFit"), model.engravingPlacement?.scale ?? 1, model.engravingPlacement?.centerY ?? 0);
+--- a/lib/orbit/shaders.ts
++++ b/lib/orbit/shaders.ts
+@@ -99,6 +99,17 @@
+ float signatureAt(vec2 uv) {
+   return texture2D(engraving, uv).r;
+ }
++uniform bool sampleClawReflection;
++float terminalLevel(vec3 normal, vec3 ray, float brightness, float height) {
++    // Reflections of the long diagonal studio strips on the domed terminal.
++    vec3 r=vec3(dot(ray,camera[0]),-dot(ray,camera[1]),dot(ray,camera[2]));
++    float across=.89605*r.x+.44395*r.y, along=-.44395*r.x+.89605*r.y;
++    float a=across+.30+.12*r.z, b=across-.84+.13*r.z, c=across-.16;
++    float flag=(.66+.34*max(0.,1.-along*along))*exp(-a*a/.047);
++    float lit=.54+.22*brightness+.22*abs(dot(normal,camera[2]))+.07*exp(-c*c/.042);
++    float reflection=clamp(lit*(1.-.985*flag)*(1.-.56*exp(-b*b/.021)),.01,1.);
++    return mix(brightness,reflection,smoothstep(clawPolishZ.x,clawPolishZ.y,height));
++}
+ void main() {
+   vec3 normal = normalize(surfaceNormal);
+   vec3 ray = reflect(-camera[2],normal);
+@@ -118,14 +129,7 @@
+     brightness = studio(ray);
+   }
+   if (location.z > clawPolishZ.x) {
+-    // Reflections of the long diagonal studio strips on the domed terminal.
+-    vec3 r=vec3(dot(ray,camera[0]),-dot(ray,camera[1]),dot(ray,camera[2]));
+-    float across=.89605*r.x+.44395*r.y, along=-.44395*r.x+.89605*r.y;
+-    float a=across+.30+.12*r.z, b=across-.84+.13*r.z, c=across-.16;
+-    float flag=(.66+.34*max(0.,1.-along*along))*exp(-a*a/.047);
+-    float lit=.54+.22*brightness+.22*abs(dot(normal,camera[2]))+.07*exp(-c*c/.042);
+-    float reflection=clamp(lit*(1.-.985*flag)*(1.-.56*exp(-b*b/.021)),.01,1.);
+-    brightness=mix(brightness,reflection,smoothstep(clawPolishZ.x,clawPolishZ.y,location.z));
++    brightness=terminalLevel(normal,ray,brightness,location.z);
+   }
+   float baseLight=brightness;
+   float engravingY = location.y-engravingFit.y;
+@@ -144,6 +148,25 @@
+   }
+   vec3 colour=solitaireFinish ? finish+vec3(brightness-baseLight)
+     : texture2D(palette,vec2((brightness*255.+.5)/256.,(gold+.5)/3.)).rgb;
++#ifdef CLAW_PIXEL_FOOTPRINT
++  // The derivatives must be evaluated before the varying height test.
++  if(sampleClawReflection) {
++    vec3 nx=dFdx(surfaceNormal), ny=dFdy(surfaceNormal);
++    float zx=dFdx(location.z), zy=dFdy(location.z);
++    if(location.z>clawPolishZ.x) {
++      vec3 sum=vec3(0.);
++      for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++) {
++        vec2 offset=vec2(float(i),float(j))/3.;
++        vec3 n=normalize(surfaceNormal+nx*offset.x+ny*offset.y);
++        vec3 r=reflect(-camera[2],n);
++        float level=terminalLevel(n,r,studio(r),location.z+dot(offset,vec2(zx,zy)));
++        sum+=texture2D(palette,vec2((level*255.+.5)/256.,(gold+.5)/3.)).rgb;
++      }
++      float ramp=smoothstep(clawPolishZ.x,mix(clawPolishZ.x,clawPolishZ.y,.25),location.z);
++      colour=mix(colour,sum/9.,ramp);
++    }
++  }
++#endif
+   gl_FragColor=vec4(photographed(colour),1.);
+ }`;
+ 
+--- a/lib/orbit/software.ts
++++ b/lib/orbit/software.ts
+@@ -49,6 +49,23 @@
+       out[j+2]=x*vx+y*vy+z*vz;
+       if(!gem && !studioMetal && !model.bandShank)out[j+3]=sample(nx*2*d-vx,ny*2*d-vy,nz*2*d-vz);
+     }
++  }
++  function terminalLevel(mesh:Float32Array,na:number,nb:number,nc:number,u:number,v:number,
++    view:Float32Array,limits:[number,number],height:number,value:number) {
++    const t=1-u-v;
++    const nx=t*mesh[na+3]+u*mesh[nb+3]+v*mesh[nc+3];
++    const ny=t*mesh[na+4]+u*mesh[nb+4]+v*mesh[nc+4];
++    const nz=t*mesh[na+5]+u*mesh[nb+5]+v*mesh[nc+5];
++    const n=Math.hypot(nx,ny,nz)||1, toward=(nx*view[6]+ny*view[7]+nz*view[8])/n;
++    const rx=2*toward*(nx*view[0]+ny*view[1]+nz*view[2])/n;
++    const ry=-2*toward*(nx*view[3]+ny*view[4]+nz*view[5])/n, rz=2*toward*toward-1;
++    const across=.89605*rx+.44395*ry, along=-.44395*rx+.89605*ry;
++    const a=across+.30+.12*rz, b=across-.84+.13*rz, c=across-.16;
++    const flag=(.66+.34*Math.max(0,1-along*along))*Math.exp(-a*a/.047);
++    const lit=.54+.22*value/255+.22*Math.abs(toward)+.07*Math.exp(-c*c/.042);
++    const reflection=255*Math.min(1,Math.max(.01,lit*(1-.985*flag)*(1-.56*Math.exp(-b*b/.021))));
++    const k=Math.min(1,(height-limits[0])/(limits[1]-limits[0]));
++    return value+(reflection-value)*k*k*(3-2*k);
+   }
+   function triangle(p:Float32Array,a:number,b:number,c:number,colour:number,face:number,view:Float32Array,metalLight=studioMetal) {
+     const na=a*6,nb=b*6,nc=c*6;
+@@ -85,19 +102,26 @@
+           const mesh=model.metal, t=1-u-v;
+           const height=t*mesh[na+2]+u*mesh[nb+2]+v*mesh[nc+2];
+           if (height>model.clawPolishZ[0]) {
+-            const nx=t*mesh[na+3]+u*mesh[nb+3]+v*mesh[nc+3];
+-            const ny=t*mesh[na+4]+u*mesh[nb+4]+v*mesh[nc+4];
+-            const nz=t*mesh[na+5]+u*mesh[nb+5]+v*mesh[nc+5];
+-            const n=Math.hypot(nx,ny,nz)||1, toward=(nx*view[6]+ny*view[7]+nz*view[8])/n;
+-            const rx=2*toward*(nx*view[0]+ny*view[1]+nz*view[2])/n;
+-            const ry=-2*toward*(nx*view[3]+ny*view[4]+nz*view[5])/n, rz=2*toward*toward-1;
+-            const across=.89605*rx+.44395*ry, along=-.44395*rx+.89605*ry;
+-            const a=across+.30+.12*rz, b=across-.84+.13*rz, c=across-.16;
+-            const flag=(.66+.34*Math.max(0,1-along*along))*Math.exp(-a*a/.047);
+-            const lit=.54+.22*value/255+.22*Math.abs(toward)+.07*Math.exp(-c*c/.042);
+-            const reflection=255*Math.min(1,Math.max(.01,lit*(1-.985*flag)*(1-.56*Math.exp(-b*b/.021))));
+-            const k=Math.min(1,(height-model.clawPolishZ[0])/(model.clawPolishZ[1]-model.clawPolishZ[0]));
+-            value=Math.round(value+(reflection-value)*k*k*(3-2*k));
++            value=Math.round(terminalLevel(mesh,na,nb,nc,u,v,view,model.clawPolishZ,height,value));
++            if(model.sampleClawReflection) {
++              const limits=model.clawPolishZ, dzb=mesh[nb+2]-mesh[na+2], dzc=mesh[nc+2]-mesh[na+2];
++              let red=0,green=0,blue=0;
++              for(let j=-1;j<=1;j++) for(let k=-1;k<=1;k++) {
++                const du=(k*db-j*dx2/area)/3,dv=(k*dc+j*dx1/area)/3;
++                const subHeight=height+dzb*du+dzc*dv;
++                const base=Math.max(0,Math.min(255,al+bl*(u+du)+cl*(v+dv)));
++                const level=subHeight>limits[0]?terminalLevel(mesh,na,nb,nc,u+du,v+dv,view,limits,subHeight,base):base;
++                const entry=3*(256*colour+Math.max(0,Math.min(255,Math.round(level))));
++                red+=palette[entry];green+=palette[entry+1];blue+=palette[entry+2];
++              }
++              const amount=Math.min(1,4*(height-limits[0])/(limits[1]-limits[0]));
++              const w=amount*amount*(3-2*amount), entry=3*(256*colour+value), dst=i*4;
++              frame.data[dst]=palette[entry]+w*(red/9-palette[entry]);
++              frame.data[dst+1]=palette[entry+1]+w*(green/9-palette[entry+1]);
++              frame.data[dst+2]=palette[entry+2]+w*(blue/9-palette[entry+2]);
++              frame.data[dst+3]=255;
++              continue;
++            }
+           }
+         }
+         const luminance = model.ringEngraving ? engravedLuminance(value,model.metal,na,nb,nc,u,v,view,model.engravingPlacement) : value;

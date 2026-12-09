@@ -1,0 +1,25 @@
+import fs from "node:fs";
+import path from "node:path";
+import {pathToFileURL} from "node:url";
+import {gzipSync} from "node:zlib";
+const origin=process.cwd(), args=process.argv.slice(2), out=args[0], weight=Number(args[1]??100), cut=args[2]??'round';
+const directories={round:'round-solitaire-9434',oval:'oval-solitaire-9434-v1'};
+if(!Object.hasOwn(directories,cut)) throw Error('Expected round or oval');
+const fromRoot=f=>pathToFileURL(path.join(origin,f)).href;
+const {readMounting}=await import(fromRoot('lib/orbit/model.ts'));
+const {applySolitaireOgive}=await import(fromRoot('lib/orbit/solitaire-ogive.ts'));
+const {applyBasketProfile}=await import(fromRoot('lib/solitaire-basket-profile.ts'));
+const {hasFittedBasket}=await import(fromRoot('lib/solitaire-basket.ts'));
+globalThis.fetch=async(p)=>new Response(fs.readFileSync("public"+new URL(p,'https://catalogue.local').pathname));
+function read(bytes){return readMounting(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));}
+const original=read(fs.readFileSync('public/models/'+directories[cut]+'/'+weight+'.bin'));
+let model=await applySolitaireOgive(original,cut,weight);
+const fitted=hasFittedBasket(cut,weight);
+if(fitted)model=await applyBasketProfile(model,cut,weight);
+if(model.metal.length/6>65535)throw new Error("Indices exceed uint16");
+const arr=b=>Buffer.from(b.buffer,b.byteOffset,b.byteLength);
+const h=Buffer.alloc(16);h.write('DN3D');for(const [i,n] of [model.metal.length/6,model.indices.length,model.diamond.length/6].entries())h.writeUInt32LE(n,i*4+4);
+const parts=[h,arr(model.metal),arr(Uint16Array.from(model.indices))];parts.push(Buffer.alloc((-parts.reduce((a,b)=>a+b.length,0))&3),arr(model.diamond));
+const zipped=gzipSync(Buffer.concat(parts),{mtime:0});fs.writeFileSync(out,zipped);
+const got=read(zipped);for(const key of ["metal","indices","diamond"])if(!model[key].every((p,i)=>got[key][i]===p))throw Error("Round-trip failed");
+console.log(out,{weight,fitted,vertices:model.metal.length/6,indices:model.indices.length,diamond:model.diamond.length/6});

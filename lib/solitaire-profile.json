@@ -1,0 +1,180 @@
+{
+"round": {
+"1": {
+"widthMm": 6.68,
+"heightMm": 7.19
+},
+"1.5": {
+"widthMm": 7.79,
+"heightMm": 7.63
+},
+"2": {
+"widthMm": 8.36,
+"heightMm": 7.72
+},
+"3": {
+"widthMm": 9.54,
+"heightMm": 9.15
+},
+"4": {
+"widthMm": 10.62,
+"heightMm": 9.89
+}
+},
+"oval": {
+"1": {
+"widthMm": 6.55,
+"heightMm": 7.0
+},
+"1.5": {
+"widthMm": 7.23,
+"heightMm": 6.7
+},
+"2": {
+"widthMm": 7.81,
+"heightMm": 8.6
+},
+"3": {
+"widthMm": 8.66,
+"heightMm": 9.25
+},
+"4": {
+"widthMm": 9.6,
+"heightMm": 9.93
+}
+},
+"pear": {
+"1": {
+"widthMm": 6.28,
+"heightMm": 5.76
+},
+"1.5": {
+"widthMm": 7.32,
+"heightMm": 7.04
+},
+"2": {
+"widthMm": 7.86,
+"heightMm": 7.74
+},
+"3": {
+"widthMm": 8.41,
+"heightMm": 8.28
+},
+"4": {
+"widthMm": 8.8,
+"heightMm": 8.6
+}
+},
+"marquise": {
+"1": {
+"widthMm": 6.46,
+"heightMm": 5.85
+},
+"1.5": {
+"widthMm": 7.4,
+"heightMm": 6.72
+},
+"2": {
+"widthMm": 7.68,
+"heightMm": 6.7
+},
+"3": {
+"widthMm": 8.74,
+"heightMm": 7.93
+},
+"4": {
+"widthMm": 9.63,
+"heightMm": 9.25
+}
+},
+"emerald": {
+"1": {
+"widthMm": 5.78,
+"heightMm": 5.99
+},
+"1.5": {
+"widthMm": 6.42,
+"heightMm": 6.82
+},
+"2": {
+"widthMm": 7.52,
+"heightMm": 7.42
+},
+"3": {
+"widthMm": 7.82,
+"heightMm": 8.04
+}
+},
+"radiant": {
+"1": {
+"widthMm": 6.18,
+"heightMm": 5.75
+},
+"1.5": {
+"widthMm": 6.84,
+"heightMm": 6.54
+},
+"2": {
+"widthMm": 7.43,
+"heightMm": 6.87
+},
+"3": {
+"widthMm": 8.26,
+"heightMm": 7.8
+}
+},
+"asscher": {
+"1": {
+"widthMm": 6.9,
+"heightMm": 6.85
+},
+"1.5": {
+"widthMm": 7.56,
+"heightMm": 7.34
+},
+"2": {
+"widthMm": 8.36,
+"heightMm": 7.82
+},
+"3": {
+"widthMm": 9.39,
+"heightMm": 8.9
+}
+},
+"princess": {
+"1": {
+"widthMm": 7.0,
+"heightMm": 6.79
+},
+"1.5": {
+"widthMm": 7.86,
+"heightMm": 7.58
+},
+"2": {
+"widthMm": 8.87,
+"heightMm": 8.34
+},
+"3": {
+"widthMm": 9.86,
+"heightMm": 9.15
+}
+},
+"heart": {
+"1": {
+"widthMm": 7.35,
+"heightMm": 6.17
+},
+"1.5": {
+"widthMm": 8.64,
+"heightMm": 6.93
+},
+"2": {
+"widthMm": 9.65,
+"heightMm": 8.22
+},
+"3": {
+"widthMm": 10.96,
+"heightMm": 8.72
+}
+}
+}

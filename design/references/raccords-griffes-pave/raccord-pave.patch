@@ -1,0 +1,476 @@
+diff --git a/lib/orbit/model.ts b/lib/orbit/model.ts
+index 87ee6289b188a9737bca72a6c65df7bb6beca7cb..40f6a9f4f7fdbe88f31cd981287e66d336ee5721 100644
+--- a/lib/orbit/model.ts
++++ b/lib/orbit/model.ts
+@@ -7,6 +7,8 @@ export type Mounting = {
+   ringEngraving?: boolean;
+   // Half-open index interval for the measured pavé shoulder’s polished metal.
+   workshopShoulderIndices?: [number, number];
++  // Cosines of the lower and upper limits of the graduated shoulder reflection.
++  workshopFinishFade?: [number, number];
+   clawPolishZ?: [number, number];
+   engravingPlacement?: {scale: number; centerY: number};
+   metal: Float32Array;
+diff --git a/lib/orbit/shaders.ts b/lib/orbit/shaders.ts
+index af00b0b19ba3202c56ba527d979d0d16c8cb5ef0..e315c3eb2270381a0db5364e90dc9315f61794e8 100644
+--- a/lib/orbit/shaders.ts
++++ b/lib/orbit/shaders.ts
+@@ -57,6 +57,7 @@ export const metal = lighting + `
+ uniform sampler2D palette;
+ uniform float gold;
+ uniform bool studioPolish, engravedRing, solitaireFinish, bezelFinish;
++uniform vec2 workshopFade;
+ uniform vec3 bandStock;
+ uniform vec2 clawPolishZ;
+ uniform sampler2D bandProbe;
+@@ -103,6 +104,7 @@ void main() {
+   vec3 normal = normalize(surfaceNormal);
+   vec3 ray = reflect(-camera[2],normal);
+   float brightness;
++  float shoulderWeight=1.;
+   vec3 finish=vec3(0.);
+   if (solitaireFinish) {
+     finish=solitaireGold(normal);
+@@ -114,6 +116,10 @@ void main() {
+     float across = dot(ray,vec3(.30,.91,.20));
+     float strip = (across+.18)/.29, fill = (across-.65)/.24;
+     brightness = clamp((227.-137.*exp(-strip*strip)-47.*exp(-fill*fill)+15.*ray.z)/255.,0.,1.);
++    if(workshopFade.y>workshopFade.x){
++      float cosine=location.z/max(1.e-6,length(location.xz));
++      shoulderWeight=smoothstep(workshopFade.x,workshopFade.y,cosine);
++    }
+   } else {
+     brightness = studio(ray);
+   }
+@@ -144,6 +150,11 @@ void main() {
+   }
+   vec3 colour=solitaireFinish ? finish+vec3(brightness-baseLight)
+     : texture2D(palette,vec2((brightness*255.+.5)/256.,(gold+.5)/3.)).rgb;
++  if(shoulderWeight<1.){
++    float roomLevel=clamp(studio(ray)+brightness-baseLight,0.,1.);
++    vec3 stock=texture2D(palette,vec2((roomLevel*255.+.5)/256.,(gold+.5)/3.)).rgb;
++    colour=mix(stock,colour,shoulderWeight);
++  }
+   gl_FragColor=vec4(photographed(colour),1.);
+ }`;
+ 
+diff --git a/lib/orbit/software.ts b/lib/orbit/software.ts
+index 91381171c940bf3cfe788a138145338c3bc4fbf5..26e32123ba08acea991808c201c9b9606628e715 100644
+--- a/lib/orbit/software.ts
++++ b/lib/orbit/software.ts
+@@ -1,5 +1,5 @@
+ import {shadeSolitaireGold} from "./solitaire-profile-light";
+-import {studioPolish} from "./studio-polish";
++import {shoulderFinishWeight,studioPolish} from "./studio-polish";
+ import {bandPolish} from "./demi-tour-polish";
+ import {engravedLuminance} from "./engraving";
+ import {shadeHalo} from "./halo-finish";
+@@ -81,6 +81,11 @@ export function createSoftware(ctx: CanvasRenderingContext2D, room: HTMLImageEle
+         }
+         let value=model.bandShank ? bandPolish(model.metal,na,nb,nc,u,v,view,model.bandShank) :
+           metalLight ? metalLight(model.metal,na,nb,nc,u,v,view) : Math.round(al+u*bl+v*cl);
++        let shoulderWeight=1;
++        if(metalLight===studioPolish && !studioMetal && model.workshopFinishFade) {
++          const m=model.metal,t=1-u-v;
++          shoulderWeight=shoulderFinishWeight(m[na]*t+m[nb]*u+m[nc]*v,m[na+2]*t+m[nb+2]*u+m[nc+2]*v,model.workshopFinishFade);
++        }
+         if (model.clawPolishZ) {
+           const mesh=model.metal, t=1-u-v;
+           const height=t*mesh[na+2]+u*mesh[nb+2]+v*mesh[nc+2];
+@@ -103,6 +108,11 @@ export function createSoftware(ctx: CanvasRenderingContext2D, room: HTMLImageEle
+         const luminance = model.ringEngraving ? engravedLuminance(value,model.metal,na,nb,nc,u,v,view,model.engravingPlacement) : value;
+         const l=Math.min(255,Math.max(0,luminance)),k=i*4,pi=(colour*256+l)*3;
+         frame.data[k]=palette[pi];frame.data[k+1]=palette[pi+1];frame.data[k+2]=palette[pi+2];frame.data[k+3]=255;
++        if(shoulderWeight<1) {
++          const original=Math.round(al+u*bl+v*cl+luminance-value);
++          const stock=3*(colour*256+Math.min(255,Math.max(0,original)));
++          for(let ch=0;ch<3;ch++)frame.data[k+ch]=palette[stock+ch]+shoulderWeight*(palette[pi+ch]-palette[stock+ch]);
++        }
+       }
+     }
+   }
+diff --git a/lib/orbit/studio-polish.ts b/lib/orbit/studio-polish.ts
+index f90897b5162f084bf2a187f91f64d034a2da812c..481788254799cce1ba0fc7963d85dde815d2c86d 100644
+--- a/lib/orbit/studio-polish.ts
++++ b/lib/orbit/studio-polish.ts
+@@ -13,3 +13,12 @@ export function studioPolish(mesh: Float32Array, a: number, b: number, c: number
+   const fill=Math.exp(-(((across-.65)/.24)**2));
+   return Math.round(227-137*strip-47*fill+15*rz);
+ }
++
++
++// The grain wall and the palm are polished under different studio reflectors.
++// Blend their radiance along the real curved runout after the last stone.
++export function shoulderFinishWeight(x: number,z: number, bounds: [number,number]) {
++  const cosine=z/Math.max(1e-8,Math.hypot(x,z));
++  const k=Math.min(1,Math.max(0,(cosine-bounds[0])/(bounds[1]-bounds[0])));
++  return k*k*(3-2*k);
++}
+diff --git a/lib/orbit/webgl.ts b/lib/orbit/webgl.ts
+index db95b179f30dd8c1b4904a43678390ffdd7ba873..9d49f83694125da8a3b6417fa6278134aef1ff24 100644
+--- a/lib/orbit/webgl.ts
++++ b/lib/orbit/webgl.ts
+@@ -140,6 +140,8 @@ export function createWebGL(gl: WebGLRenderingContext, room: HTMLImageElement, p
+         gl.uniform1i(gl.getUniformLocation(metal,"engravedRing"),model.ringEngraving ? 1 : 0);
+         gl.uniform2f(gl.getUniformLocation(metal,"engravingFit"), model.engravingPlacement?.scale ?? 1, model.engravingPlacement?.centerY ?? 0);
+         shoulder=model.workshopShoulderIndices;
++        const fade=studioPolish?undefined:model.workshopFinishFade;
++        gl.uniform2f(gl.getUniformLocation(metal,"workshopFade"),fade?.[0] ?? 0,fade?.[1] ?? 0);
+         const wide=model.indices instanceof Uint32Array;
+         indexed=!wide||!!wideIndices;
+         indexType=wide?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT;
+diff --git a/lib/ring-studio/compose.ts b/lib/ring-studio/compose.ts
+index 02ae124cb645eb1e129973426016a9fbbbc592e1..8b9b7fb8f1599c871893353a20aa0c31501037c2 100644
+--- a/lib/ring-studio/compose.ts
++++ b/lib/ring-studio/compose.ts
+@@ -20,6 +20,9 @@ export function composeRing(base:Mounting,id:string,carat:number,seatSource:Moun
+   if(style==="hiddenhalo"||style==="hiddenhalopave") addHiddenHalo(builder,carat,seatSource);
+   if(!["pave","hiddenhalo","hiddenhalopave"].includes(style)) buildHead(builder,style);
+   const model=builder.finish();
+-  if(builder.base.workshopShoulderIndices) model.workshopShoulderIndices=builder.base.workshopShoulderIndices;
++  if(builder.base.workshopShoulderIndices) {
++    model.workshopShoulderIndices=builder.base.workshopShoulderIndices;
++    model.workshopFinishFade=builder.base.workshopFinishFade;
++  }
+   return model;
+ }
+diff --git a/lib/ring-studio/workshop-shoulder.ts b/lib/ring-studio/workshop-shoulder.ts
+index b0a5f4b7edf919278f14b02fc571a29015af3a74..02ae1317c10749efc4a7ad393e51c6a617b6c6c0 100644
+--- a/lib/ring-studio/workshop-shoulder.ts
++++ b/lib/ring-studio/workshop-shoulder.ts
+@@ -11,6 +11,10 @@ const girdle = -.215;
+ const count = 9;
+ const edge = pitch * 6.6875 / 9.125;
+ const land = .78;
++// After the last complete seat, two pitches blend the rectangular setting stock
++// back into the rounded original shank. The lower contact surface belongs to
++// the same finger size as the rest of the ring.
++const runout = 2*pitch;
+ const tau = 2 * Math.PI;
+ 
+ function decode(values: Section) {
+@@ -90,7 +94,8 @@ export function workshopShoulder(b:SettingBuilder):{base:Mounting;first:number}
+   const source=b.base, radius=b.bandRadius;
+   const first=Math.max(16.5*Math.PI/180,shoulderStart(b,diameter));
+   const top=first-(edge+land)/radius;
+-  const bottom=first+((count-1)*pitch+edge+land)/radius;
++  const endAngle=first+((count-1)*pitch+edge*.995)/radius;
++  const bottom=endAngle+runout/radius;
+   const {points,faces,banks}=retainMount(source,top,bottom,radius);
+   const sourceCount=source.metal.length/6, newSurfaceStart=points.length/6;
+   // All additional faces are oriented as the right-hand (s, transverse, radial)
+@@ -115,6 +120,60 @@ export function workshopShoulder(b:SettingBuilder):{base:Mounting;first:number}
+     for(let i=1;i<ordered.length;i++)ordered[i].phase=Math.max(ordered[i-1].phase,ordered[i].phase);
+     return ordered;
+   }
++  // Sample the actual cut profiles along the same radial lines in the local
++  // section. Their original vertices remain the boundaries of the new surface.
++  function sampleBank(bank:Bank, phase:number, side:number, angle:number) {
++    let j=bank.findIndex(p=>p.phase>phase);
++    if(j<0)j=0;
++    const previous=bank[(j+bank.length-1)%bank.length].index,next=bank[j].index;
++    function sample(index:number) {
++      const added=index>=sourceCount, mesh=added?points:source.metal;
++      const i=6*(added?index-sourceCount:index), r=Math.hypot(mesh[i],mesh[i+2]);
++      const y=mesh[i+1],h=r-radius+1.06;
++      const radial=side*Math.sin(angle)*mesh[i+3]+Math.cos(angle)*mesh[i+5];
++      const tangent=side*Math.cos(angle)*mesh[i+3]-Math.sin(angle)*mesh[i+5];
++      const outward=Math.cos(phase)*mesh[i+4]+Math.sin(phase)*radial;
++      const slope=Math.abs(outward)>.15? -tangent*r/(radius*outward):0;
++      return {y,h,slope:Math.max(-.25,Math.min(.25,slope))};
++    }
++    const a=sample(previous),b=sample(next),dy=b.y-a.y,dh=b.h-a.h;
++    const u=Math.cos(phase),v=Math.sin(phase),den=u*dh-v*dy;
++    if(Math.abs(den)<1e-9)return {rho:Math.hypot(a.y,a.h),slope:a.slope};
++    const rho=(a.y*dh-a.h*dy)/den;
++    const t=Math.abs(dy)>Math.abs(dh)?(rho*u-a.y)/dy:(rho*v-a.h)/dh;
++    return {rho,slope:a.slope+t*(b.slope-a.slope)};
++  }
++
++  function palmTransition(terminal:Bank, palm:Bank, side:number) {
++    // Include every corner on each true section. A rounded station remains
++    // a rounded station even where the source mesh uses very few triangles.
++    const samples=[...terminal,...palm].map(p=>p.phase)
++      .concat(Array.from({length:48},(_,i)=>tau*i/48)).sort((a,b)=>a-b);
++    const phases:number[]=[];
++    for(const phase of samples){
++      if(tau-phase>.002 && (!phases.length || phase-phases[phases.length-1]>.002))phases.push(phase);
++    }
++    const stations=phases.map(phase=>({phase,begin:sampleBank(terminal,phase,side,endAngle),
++      finish:sampleBank(palm,phase,side,bottom)}));
++    let last=terminal;
++    const segments=18;
++    for(let i=1;i<segments;i++) {
++      const t=i/segments, angle=endAngle+t*(bottom-endAngle);
++      const blend=t*t*t*(10+t*(-15+6*t));
++      // Endpoint derivative of the original shank from its real vertex normals.
++      const slopeWeight=t*t*t*(-4+t*(7-3*t));
++      const strip=stations.map(({phase,begin,finish})=>{
++        const rho=begin.rho+blend*(finish.rho-begin.rho)+runout*slopeWeight*finish.slope;
++        const r=radius-1.06+rho*Math.sin(phase),index=sourceCount+points.length/6;
++        points.push(side*r*Math.sin(angle),rho*Math.cos(phase),r*Math.cos(angle),0,0,0);
++        return {index,phase};
++      });
++      stitch(last,strip,side);
++      last=strip;
++    }
++    stitch(last,palm,side);
++  }
++
+   const firstNewFace=faces.length;
+   for(const side of [-1,1]) {
+     let previous=banks[side>0?0:1];
+@@ -138,11 +197,12 @@ export function workshopShoulder(b:SettingBuilder):{base:Mounting;first:number}
+       stitch(previous,left,side);
+       previous=right;
+     }
+-    stitch(previous,banks[side>0?2:3],side);
++    palmTransition(previous,banks[side>0?2:3],side);
+   }
+   const metal=finishSurface(source.metal,points,faces,firstNewFace,sourceCount+newSurfaceStart);
+   const Index=metal.length/6>65536?Uint32Array:Uint16Array;
+-  return {base:{...source,metal,indices:Index.from(faces),workshopShoulderIndices:[firstNewFace,faces.length]},first};
++  return {base:{...source,metal,indices:Index.from(faces),workshopShoulderIndices:[firstNewFace,faces.length],
++    workshopFinishFade:[Math.cos(bottom),Math.cos(endAngle)]},first};
+ }
+ 
+ // An STL cut leaves a crisp angle between the bright outside wall and the
+diff --git a/scripts/finish-workshop-pave-studio.py b/scripts/finish-workshop-pave-studio.py
+index 9e4c99ebbc3c0e1682fb6ef4656400871d35f74a..b1caa4a48b1703b0417ada4f4f1e4873903590fe 100644
+--- a/scripts/finish-workshop-pave-studio.py
++++ b/scripts/finish-workshop-pave-studio.py
+@@ -4,9 +4,12 @@ Use render-ring-collection.mjs with --surface-depth on both mounted geometries,
+ also rendering each 1 ct catalogue cover with --catalogue. Pass the previous
+ release's image tree so the original central stone, claws, lighting, engraving
+ and native photographic framing carry forward in their respective views.
++For a new palm runout on an already paved item, pass --palm-runout and
++render the new depth plates with their accompanying camera and section limits.
+ """
+ import argparse
+ import gzip
++import json
+ from pathlib import Path
+ 
+ import numpy as np
+@@ -70,16 +73,60 @@ def match_finish(prior_render, prior_photo, candidate, original_mask, candidate_
+     return out
+ 
+ 
+-def transfer(base_rel, stem, before, after, old_images, old_sources, dest, angle, catalogue):
++def palm_transfer(source, target, base, old_metal, new_metal, new_metal_weight, depths, camera):
++    """Transfer just the last stone's runout in any registered camera direction."""
++    d0, d1 = depths
++    size = d1.shape[0]
++    b = np.array(camera["basis"])
++    y, x = np.indices(d1.shape, dtype=np.float32)
++    u = ((x+.5)/size-camera["x"])/camera["k"]
++    v = (camera["y"]-(y+.5)/size)/camera["k"]
++    depth = np.where(d1 != 0, d1, d0).astype(np.float32)/1000-28
++    px = u*b[0]+v*b[3]+depth*b[6]
++    pz = u*b[2]+v*b[5]+depth*b[8]
++    end, start = np.arccos(camera["bounds"])
++    # Normalised curvilinear distance along the two-pitch physical loft.
++    t = (np.arctan2(abs(px),pz)-start)/(end-start)
++    valid = ((d0 > 0) | (d1 > 0)) & (np.hypot(px,pz) > 7.2)
++    width, height = base.shape[1], base.shape[0]
++
++    def resized(values):
++        return np.asarray(Image.fromarray(values.astype(np.float32)).resize(
++            (width,height),Image.Resampling.BILINEAR))
++
++    def smooth(values):
++        k = np.clip(values, 0, 1)
++        return k*k*(3-2*k)
++
++    def extended(values):
++        mask = Image.fromarray((255*values).round().astype(np.uint8))
++        mask = mask.filter(ImageFilter.MaxFilter(5)).resize((width,height),Image.Resampling.LANCZOS)
++        return np.asarray(mask.filter(ImageFilter.GaussianBlur(.45)),dtype=np.float32)/255
++
++    # Leave the complete seat intact. Feather the roll at each end into the
++    # existing registered photograph while transferring the complete reflection.
++    mix = extended(valid*smooth((t+.227)/.22)*(1-smooth((t-.93)/.42)))
++    ref = source.copy()
++    t = resized(t)
++    ref[t>1.01] = target[t>1.01]
++    samples = resized(valid)>.99
++    samples &= ((old_metal & (t> -1.25) & (t< -.30)) |
++                (new_metal & (t>1.04) & (t<1.96)))
++    corrected = match_finish(ref, base, target, samples, new_metal_weight)
++    return base + mix[:,:,None]*(corrected-base)
++
++
++def transfer(base_rel, stem, before, after, old_images, old_sources, dest, angle, catalogue, palm=False):
+     golds = ["yellow"] if catalogue else ["yellow","white","rose"]
+     names = ([stem+".webp"] if catalogue else [m+"-"+angle+".webp" for m in golds])
+     d0, d1 = [load_depth(root/(stem+".depth.gz")) for root in (before, after)]
+     old = [load_rgb(before/name) for name in names]
+     new = [load_rgb(after/name) for name in names]
+     size = (new[0].shape[1], new[0].shape[0])
+-    mask = matte_from_depth(d0, d1, size)
++    camera = json.loads((after/(stem+".runout.json")).read_text()) if palm else None
++    mask = None if camera else matte_from_depth(d0, d1, size)
+     old_metal,_ = visible_metal(old[0],old[1] if len(old)>1 else None,d0)
+-    _, new_metal = visible_metal(new[0],new[1] if len(new)>1 else None,d1)
++    new_mask, new_metal = visible_metal(new[0],new[1] if len(new)>1 else None,d1)
+     for name, source, target in zip(names,old,new):
+         rel = base_rel/name
+         photo = old_images/rel
+@@ -90,8 +137,11 @@ def transfer(base_rel, stem, before, after, old_images, old_sources, dest, angle
+         base = load_rgb(photo)
+         if source.shape != target.shape or source.shape != base.shape:
+             raise ValueError(f"Camera dimensions do not agree for {rel}")
+-        corrected = match_finish(source,base,target,old_metal,new_metal)
+-        mixed = base + mask[:,:,None] * (corrected - base)
++        if camera:
++            mixed = palm_transfer(source,target,base,old_metal,new_mask,new_metal,(d0,d1),camera)
++        else:
++            corrected = match_finish(source,base,target,old_metal,new_metal)
++            mixed = base + mask[:,:,None] * (corrected - base)
+         destination = dest/rel
+         destination.parent.mkdir(exist_ok=True,parents=True)
+         quality = 72 if angle=="threequarter" else 69 if angle=="front" else 77
+@@ -108,6 +158,8 @@ def main():
+     p.add_argument("--previous-photos", type=Path, required=True)
+     p.add_argument("--previous-sources", type=Path, required=True)
+     p.add_argument("--output", type=Path, required=True)
++    p.add_argument("--palm-runout", action="store_true",
++                   help="Update only the blended last-seat runout on a previously paved master")
+     p.add_argument("ids", nargs="+")
+     args=p.parse_args()
+     for model in args.ids:
+@@ -116,9 +168,9 @@ def main():
+             for angle in ["front","profile","threequarter"]:
+                 transfer(Path("ring-studio-v1")/key,angle,
+                     args.before/key,args.after/key,args.previous_photos,args.previous_sources,
+-                    args.output,angle,False)
++                    args.output,angle,False,args.palm_runout)
+         transfer(Path("catalogue-front-v1"),model,args.cards_before,args.cards_after,
+-                 args.previous_photos,args.previous_sources,args.output,"front",True)
++                 args.previous_photos,args.previous_sources,args.output,"front",True,args.palm_runout)
+         print(model,flush=True)
+ 
+ if __name__=="__main__":
+diff --git a/scripts/render-ring-collection.mjs b/scripts/render-ring-collection.mjs
+index 301e0fe7160958b3ab6aa1446a364f798e295706..c63d11364c9ef62ca631fa03b342be57d8552a4c 100644
+--- a/scripts/render-ring-collection.mjs
++++ b/scripts/render-ring-collection.mjs
+@@ -10,7 +10,7 @@ import {spawnSync} from "node:child_process";
+ import sharp from "sharp";
+ import {rolledBasis,shankPose} from "./ring-photo-camera.mjs";
+ import {readMounting} from "../lib/orbit/model.ts";
+-import {studioPolish} from "../lib/orbit/studio-polish.ts";
++import {shoulderFinishWeight,studioPolish} from "../lib/orbit/studio-polish.ts";
+ import {shadeHalo} from "../lib/orbit/halo-finish.ts";
+ import {diamondOptics} from "../lib/orbit/gem-optics.ts";
+ import {gradeDiamondPhoto} from "../lib/diamond-photo.ts";
+@@ -123,7 +123,7 @@ function project(mesh,p,lit) {
+     out[j]=W*(cx+k*(x*b[0]+y*b[1]+z*b[2]));
+     out[j+1]=W*(cy-k*(x*b[3]+y*b[4]+z*b[5]));
+     out[j+2]=x*b[6]+y*b[7]+z*b[8];
+-    if(lit && !p.polished){const nx=mesh[i+3],ny=mesh[i+4],nz=mesh[i+5],s=2*(nx*b[6]+ny*b[7]+nz*b[8]);const rx=nx*s-b[6],ry=ny*s-b[7],rz=nz*s-b[8];
++    if(lit && (!p.polished || p.workshopProfile)){const nx=mesh[i+3],ny=mesh[i+4],nz=mesh[i+5],s=2*(nx*b[6]+ny*b[7]+nz*b[8]);const rx=nx*s-b[6],ry=ny*s-b[7],rz=nz*s-b[8];
+       out[j+3]=p.studioHand ? (z>p.seat-.6?tipReflectance(rx,ry,rz):.67*catalogueReflection(rx,ry,rz)+.33*light(rx,ry,rz)) : (p.catalogueFront?catalogueReflection:light)(rx,ry,rz);}
+   }
+   return out;
+@@ -146,6 +146,7 @@ function coverage(model,p) {
+   const photographed=photographicSeats?replacedClaws(model,{...p,seats:photographicSeats}):null;
+   const depth=new Float32Array(N).fill(-Infinity);
+   const material=new Int32Array(N).fill(-2),exposure=new Uint8Array(N);
++  const grading=p.workshopProfile?{room:new Uint8ClampedArray(N),weight:new Float32Array(N)}:null;
+   for(const metal of [true,false]) {
+     const points=project(metal?model.metal:model.diamond,p,metal),idx=metal?model.indices:undefined;
+     const length=idx?idx.length:points.length/4;
+@@ -175,12 +176,22 @@ function coverage(model,p) {
+             }
+           }
+           depth[i]=d;material[i]=metal?-1:f/3;
+-          if(metal)exposure[i]=Math.max(0,Math.min(255,p.polished ? studioPolish(model.metal,idx[f]*6,idx[f+1]*6,idx[f+2]*6,u,v,p.b) : Math.round(al+bl*u+cl*v)));
++          if(metal) {
++            const original=al+bl*u+cl*v;
++            const ia=idx[f]*6,ib=idx[f+1]*6,ic=idx[f+2]*6;
++            const level=p.polished?studioPolish(model.metal,ia,ib,ic,u,v,p.b):original;
++            if(p.workshopProfile && model.workshopFinishFade){
++              const m=model.metal,t=1-u-v;
++              const w=shoulderFinishWeight(m[ia]*t+m[ib]*u+m[ic]*v,m[ia+2]*t+m[ib+2]*u+m[ic+2]*v,model.workshopFinishFade);
++              grading.room[i]=original;grading.weight[i]=w;
++            }
++            exposure[i]=Math.max(0,Math.min(255,Math.round(level)));
++          }
+         }
+       }
+     }
+   }
+-  return {material,depth,exposure};
++  return {material,depth,exposure,grading};
+ }
+ 
+ // Trace the complete gold band behind the Princess so the diamond cannot alter the shoulder reflection.
+@@ -215,7 +226,13 @@ function fingerContact(x,y,worldX,worldZ,{radius,setBand,inset},pose) {
+   return Math.round(255*visible*pressure);
+ }
+ function shade(model,base,central,extra,cache,texture,bounds,cut,angle,p,contact,matchMelee,portrait,collection) {
+-  const {material,exposure,depth}=coverage(model,p);
++  const {material,exposure,depth,grading}=coverage(model,p);
++  if(grading) {
++    // The uncut shank supplies the long, continuous specular strip under the
++    // final stone. The measured stock has the same width and bore at this station.
++    const stock=coverage(base,{...p,polished:false,workshopProfile:false});
++    for(let i=0;i<N;i++)if(stock.material[i]===-1)grading.room[i]=stock.exposure[i];
++  }
+   const rgba=new Uint8ClampedArray(N*4),labels=new Uint8ClampedArray(N*4);
+   const alpha=new Uint8Array(N),tips=new Uint8Array(N),rgb=new Float32Array(3);
+   const b=p.b,weight=collection ? (angle==="profile" ? .24 : .97) : portrait ? (angle==="profile" ? .45 : .97) : angle==="front" ? .97 : p.seats ? .985 : angle==="worn" ? .88 : 0;
+@@ -291,7 +308,7 @@ function shade(model,base,central,extra,cache,texture,bounds,cut,angle,p,contact
+     }
+   }
+   if(!collection && !portrait && (p.studioHand || studioFront))matchWornDiamond(rgba,material,alpha,centreFaces,wornFinish.tone);
+-  return {pose:p,rgba,alpha,labels,tips,shank:p.integralClaws?wornShank(model,p,depth):undefined,referenceBand:p.referenceBand,material,exposure,depth,studioHand:p.studioHand,bbox:[minX,minY,maxX,maxY]};
++  return {pose:p,rgba,alpha,labels,tips,grading,workshopFinishFade:model.workshopFinishFade,shank:p.integralClaws?wornShank(model,p,depth):undefined,referenceBand:p.referenceBand,material,exposure,depth,studioHand:p.studioHand,bbox:[minX,minY,maxX,maxY]};
+ }
+ 
+ function supportPlane(model,side) {
+@@ -372,18 +389,34 @@ async function save(r,shadow,angle,dir,id) {
+     // a shoulder: the two registered depth plates identify changed surfaces.
+     const depth=Uint16Array.from(r.depth,value=>Number.isFinite(value)?Math.round((value+28)*1000):0);
+     writeFileSync(path.join(dir,(catalogue?id:angle)+".depth.gz"),gzipSync(Buffer.from(depth.buffer),{level:1}));
++    if(r.workshopFinishFade) {
++      const {b,x,y,k}=r.pose;
++      writeFileSync(path.join(dir,(catalogue?id:angle)+".runout.json"),
++        JSON.stringify({bounds:r.workshopFinishFade,basis:Array.from(b),x,y,k}));
++    }
+     if(angle==="worn") writeFileSync(path.join(dir,"worn.contact.gz"),gzipSync(Buffer.from(r.alpha),{level:1}));
+   }
+   for(const [mi,metal] of metals.entries()) {
+     if(catalogue && metal!=="yellow")continue;
+     const img=new Uint8ClampedArray(r.rgba),palette=palettes[metal];
++    const room=r.grading?new Uint8ClampedArray(r.rgba):null;
+     if(r.pose.integralClaws && !princessPlate)princessPlate=await sharp("scripts/assets/round-studio-hand.webp").resize(W,W).removeAlpha().raw().toBuffer();
+     const plate=r.pose.integralClaws?princessPlate:r.studioHand?plates[mi][r.referenceBand?"plain":"clear"]:r.pose.catalogueFront?cataloguePaper:paper;
+     for(let i=0,k=0;i<N;i++,k+=4)if(r.labels[k]) {
+       const col=palette[r.exposure[i]];
+       img[k]=col[0];img[k+1]=col[1];img[k+2]=col[2];
++      if(room)room.set(palette[r.grading.room[i]],k);
+     }
+     applyMetalFinish(img,r.labels,mi);
++    if(room){
++      // Grade each measured reflector in gold first. The photographic palette
++      // has a highlight toe: mixing exposure indices would print a visible line.
++      applyMetalFinish(room,r.labels,mi);
++      for(let i=0,k=0;i<N;i++,k+=4)if(r.labels[k]){
++        const w=r.grading.weight[i];
++        for(let c=0;c<3;c++)img[k+c]=room[k+c]+w*(img[k+c]-room[k+c]);
++      }
++    }
+     if(r.studioHand) {
+       for(let y=r.bbox[1];y<=r.bbox[3];y++)for(let x=r.bbox[0];x<=r.bbox[2];x++) {
+         const k=4*(y*W+x);
+@@ -492,7 +525,7 @@ for(const cut of cuts.filter(c=>selectedCut==="all"||c===selectedCut)){
+           const p=pose(cut,angle,product.id);
+           // The vertical workshop banks face the seam of the photographed
+           // light map. Reflect continuous studio strips across these walls.
+-          if(workshop && angle==="profile")p.polished=true;
++          if(workshop && angle==="profile"){p.polished=true;p.workshopProfile=true;}
+           if(uncoveredHand && p.integralClaws){p.uncoveredSeats=seats;p.seat=crownHeight(base.diamond);}
+           if(product.category==="hiddenhalo" && angle==="profile") {
+             // Frame the gallery at a constant photographic scale across centre weights.

@@ -1,0 +1,22 @@
+{
+  "1": {
+    "widthMm": 6.83,
+    "lengthMm": 5.91
+  },
+  "1.5": {
+    "widthMm": 8.0,
+    "lengthMm": 6.92
+  },
+  "2": {
+    "widthMm": 8.96,
+    "lengthMm": 7.75
+  },
+  "3": {
+    "widthMm": 10.14,
+    "lengthMm": 8.77
+  },
+  "4": {
+    "widthMm": 11.16,
+    "lengthMm": 9.65
+  }
+}
