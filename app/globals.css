@@ -407,3 +407,6 @@ a.maison-tile:hover .maison-caption>span {text-decoration:underline;text-underli
 .cardpic,.detailpic,.gallery-thumbs img[data-martini-studio],.expanded-photo[data-martini-studio] {
   background:linear-gradient(180deg,#f9f6f3,#eee9e6);
 }
+.whatsapp-fab{position:fixed;inset-block-end:calc(18px + env(safe-area-inset-bottom,0px));inset-inline-end:18px;z-index:15;width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:#25d366;color:#fff;box-shadow:0 6px 18px #1d0b1033;transition:transform .2s}.whatsapp-fab:hover{transform:scale(1.06)}.whatsapp-fab:focus-visible,.whatsapp-order:focus-visible{outline:2px solid var(--garnet);outline-offset:3px}
+.whatsapp-order{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:47px;margin-top:10px;padding:10px 23px;font-size:14px;background:#25d366;color:#fff}.whatsapp-order svg{width:22px;height:22px}.whatsapp-order:hover{background:#1ebe5a}.whatsapp-order[aria-disabled]{opacity:.5;cursor:not-allowed}
+@media print{.whatsapp-fab{display:none}}
