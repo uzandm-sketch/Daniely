@@ -3,7 +3,7 @@ import {l, type Lang} from "../lib/catalog";
 import {whatsappLink} from "./whatsapp";
 
 /** Compte Instagram de l'atelier, sans « @ ». Laisser vide pour masquer le lien. */
-export const INSTAGRAM = "";
+export const INSTAGRAM = "daniely_jewelry";
 
 const address = {
   fr: "Rue Shoham 6, 4e étage, Ramat Gan",
