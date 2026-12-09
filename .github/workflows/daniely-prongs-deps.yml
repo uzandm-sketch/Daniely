@@ -1,0 +1,169 @@
+name: Prepare locked Daniely build dependencies
+
+on:
+  push:
+    branches:
+      - build/daniely-prongs-31-32-deps
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daniely-prongs-31-32-deps
+  cancel-in-progress: false
+
+jobs:
+  dependencies:
+    if: github.repository == 'uzandm-sketch/Daniely'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout source with the identical locked dependencies
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 04179bb7b3e5dbde83dd8ec4f3361617dbe81cef
+          path: source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+
+      - name: Verify locked inputs
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "04179bb7b3e5dbde83dd8ec4f3361617dbe81cef"
+          test "$(git rev-parse 'HEAD^{tree}')" = "14e2c04677001fa1fbc7fcbcbe094bd97ef9537c"
+          test "$(sha256sum package-lock.json | cut -d ' ' -f 1)" = "93de480093b1069217469fb221400581d2d24fe3b87d2fc86887759e6c06f7ec"
+          test "$(sha256sum package.json | cut -d ' ' -f 1)" = "db210b0251fb1074a7b1c9c0155e75a2a51361fbc3d930a30bf4f550d349e2bc"
+          test -z "$(git status --porcelain)"
+          mkdir -p "$RUNNER_TEMP/daniely-dependencies-result"
+          node --version
+          npm --version
+
+      - name: Install the complete locked dependency tree
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run install:ci 2>&1 | tee "$RUNNER_TEMP/daniely-dependencies-result/install.log"
+          git diff --exit-code
+          git diff --cached --exit-code
+
+      - name: Exercise the renderer and build tools
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -x node_modules/.bin/vinext
+          test -x node_modules/.bin/vite
+          test -x node_modules/.bin/tsx
+          node --import tsx --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFileSync, writeFileSync} from 'node:fs';
+          import path from 'node:path';
+          import sharp from 'sharp';
+          import {transformSync} from 'esbuild';
+          await import('vite');
+          assert.equal(process.platform, 'linux');
+          assert.equal(process.arch, 'x64');
+          assert.equal(process.versions.node.split('.')[0], '24');
+          const png = await sharp({create:{width:2,height:2,channels:3,background:'#ffffff'}}).png().toBuffer();
+          assert.equal((await sharp(png).metadata()).width, 2);
+          assert.match(transformSync('const value: number = 31;', {loader:'ts'}).code, /31/);
+          const dependencies = Object.fromEntries(['tsx','sharp','esbuild','vite','vinext'].map(name => [
+            name, JSON.parse(readFileSync('node_modules/'+name+'/package.json','utf8')).version
+          ]));
+          assert.equal(dependencies.tsx, '4.22.1');
+          assert.equal(dependencies.sharp, '0.35.4');
+          assert.equal(dependencies.esbuild, '0.28.0');
+          assert.equal(dependencies.vite, '8.0.13');
+          assert.equal(dependencies.vinext, '1.0.0-beta.5');
+          const result = {
+            node_version:process.version, node_abi:process.versions.modules,
+            platform:process.platform, arch:process.arch,
+            glibc:process.report.getReport().header.glibcVersionRuntime,
+            dependencies, checks:['tsx loader','sharp native PNG encode/decode','esbuild TypeScript transform','Vite import']
+          };
+          writeFileSync(path.join(process.env.RUNNER_TEMP,'daniely-dependencies-result','runtime.json'),JSON.stringify(result,null,2)+'\n');
+          console.log(JSON.stringify(result,null,2));
+          NODE
+
+      - name: Package dependencies and provenance
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import posixpath
+          from pathlib import Path, PurePosixPath
+          import subprocess
+          import tarfile
+
+          out = Path(os.environ["RUNNER_TEMP"]) / "daniely-dependencies-result"
+          archive = out / "daniely-node-modules-linux-x64.tar.gz"
+          subprocess.run(["tar", "-czf", str(archive), "node_modules"], check=True)
+
+          with tarfile.open(archive, "r:gz") as tar:
+              entries = tar.getmembers()
+              for item in entries:
+                  p = PurePosixPath(item.name)
+                  assert not p.is_absolute() and ".." not in p.parts
+                  assert p.parts[0] == "node_modules"
+                  assert item.isfile() or item.isdir() or item.issym() or item.islnk()
+                  if item.issym() or item.islnk():
+                      link = PurePosixPath(item.linkname)
+                      assert not link.is_absolute()
+                      target = posixpath.normpath(posixpath.join(str(p.parent), str(link)) if item.issym() else str(link))
+                      assert target == "node_modules" or target.startswith("node_modules/")
+              names = {x.name for x in entries}
+              assert "node_modules/.bin/vinext" in names
+              assert "node_modules/tsx/package.json" in names
+              assert "node_modules/sharp/package.json" in names
+              unpacked_bytes = sum(x.size for x in entries if x.isfile())
+
+          h = hashlib.sha256()
+          with archive.open("rb") as stream:
+              for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                  h.update(chunk)
+          metadata = {
+              **json.loads((out / "runtime.json").read_text()),
+              "source_commit": subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
+              "source_tree": subprocess.check_output(["git","rev-parse","HEAD^{tree}"],text=True).strip(),
+              "workflow_commit": os.environ["GITHUB_SHA"],
+              "workflow_run_id": os.environ["GITHUB_RUN_ID"],
+              "repository": os.environ["GITHUB_REPOSITORY"],
+              "package_json_sha256": hashlib.sha256(Path("package.json").read_bytes()).hexdigest(),
+              "package_lock_sha256": hashlib.sha256(Path("package-lock.json").read_bytes()).hexdigest(),
+              "install_command": "npm run install:ci",
+              "archive_name": archive.name,
+              "archive_bytes": archive.stat().st_size,
+              "archive_sha256": h.hexdigest(),
+              "unpacked_file_bytes": unpacked_bytes,
+          }
+          assert metadata["source_commit"] == "04179bb7b3e5dbde83dd8ec4f3361617dbe81cef"
+          assert metadata["source_tree"] == "14e2c04677001fa1fbc7fcbcbe094bd97ef9537c"
+          assert metadata["package_lock_sha256"] == "93de480093b1069217469fb221400581d2d24fe3b87d2fc86887759e6c06f7ec"
+          assert metadata["package_json_sha256"] == "db210b0251fb1074a7b1c9c0155e75a2a51361fbc3d930a30bf4f550d349e2bc"
+          (out / "dependency-provenance.json").write_text(json.dumps(metadata,indent=2)+"\n")
+          (out / "sha256sums.txt").write_text(h.hexdigest()+"  "+archive.name+"\n")
+          print(json.dumps(metadata,indent=2))
+          PY
+
+      - name: Upload dependencies and logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: daniely-prongs-31-32-deps
+          path: ${{ runner.temp }}/daniely-dependencies-result/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
