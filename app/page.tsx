@@ -42,7 +42,7 @@ import {braceletSettings} from "../lib/settings";
 import {BraceletPortrait,BraceletSettingField} from "./chain-bracelets";
 import {catalogueAngle, productAngles, galleryPhoto, type GalleryAngle} from "../lib/gallery";
 import {whatsappLink, pageMessage, bagMessage} from "./whatsapp";
-import About, {TrustBand} from "./about";
+import About, {TrustBand, INSTAGRAM} from "./about";
 type T=(fr:string,he:string,en:string)=>string;
 const halfBandCards = {marquise:marquiseBandCard, princess:princessBandCard, fan:fanBandCard, asscher:asscherBandCard, ribbon:ribbonBandCard, constellation:constellationBandCard};
 function frontPhoto(id:string) {
@@ -165,7 +165,7 @@ export default function Shop(){
    </div>
  </section>}</main>}
  {ready&&<a className="whatsapp-fab" href={whatsappLink(pageMessage(lang,location.href,Boolean(selected)))} target="_blank" rel="noopener noreferrer" aria-label={t("Écrire à l’atelier sur WhatsApp","כתבו לאטלייה בוואטסאפ","Message the atelier on WhatsApp")}><WhatsAppIcon/></a>}
- <footer><div><img className="daniely-signature" src="/brand/daniely-signature.webp" alt="DANIELY Fine Jewelry"/><span>RAMAT GAN · ISRAËL</span></div><nav>{link("personal-creator",creatorName)}{link("collection",col)}{link("a-propos",t("À propos","אודות","About"))}{link("guide",t("Guide & commande","מדריך והזמנה","Guide & ordering"))}{link("favoris",t("Favoris","מועדפים","Favourites"))}</nav><small>© DANIELY Fine Jewelry</small></footer></div>
+ <footer><div><img className="daniely-signature" src="/brand/daniely-signature.webp" alt="DANIELY Fine Jewelry"/><span>RAMAT GAN · ISRAËL</span></div><nav>{link("personal-creator",creatorName)}{link("collection",col)}{link("a-propos",t("À propos","אודות","About"))}{link("guide",t("Guide & commande","מדריך והזמנה","Guide & ordering"))}<a href={"https://www.instagram.com/"+INSTAGRAM+"/"} target="_blank" rel="noopener noreferrer">Instagram</a>{link("favoris",t("Favoris","מועדפים","Favourites"))}</nav><small>© DANIELY Fine Jewelry</small></footer></div>
 }
 function cardRoute(id:string,angle:GalleryAngle,width?:number,length?:number){
  const params=new URLSearchParams();
