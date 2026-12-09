@@ -1,0 +1,164 @@
+name: Import Daniely website sources
+on:
+  push:
+    branches: ["import/daniely-v258"]
+    paths: ["transfer/manifest.json"]
+permissions:
+  contents: write
+concurrency:
+  group: daniely-source-import
+  cancel-in-progress: false
+jobs:
+  import:
+    if: github.repository == 'uzandm-sketch/Daniely'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Verify and import complete source tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64
+          import hashlib
+          import json
+          import os
+          from pathlib import Path, PurePosixPath
+          import re
+          import shutil
+          import subprocess
+          import tarfile
+          import tempfile
+          
+          REPOSITORY = 'uzandm-sketch/Daniely'
+          BRANCH = 'import/daniely-v258'
+          WORKFLOW_PATH = '.github/workflows/daniely-source-import.yml'
+          SOURCE_TREE = '751cb2f526aac38d1342610f31c04348c95ecc1f'
+          SOURCE_COMMIT = 'b03c4e3f9e3e6c08c9102be20764a68c21631809'
+          SOURCE_FILES = 23007
+          SOURCE_BYTES = 1197729869
+          assert os.environ['GITHUB_REPOSITORY'] == REPOSITORY
+          assert os.environ['GITHUB_REF'] == 'refs/heads/' + BRANCH
+          token = os.environ['GH_TOKEN']
+          encoded_auth = base64.b64encode(('x-access-token:' + token).encode()).decode()
+          git_env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_TRACE') and k not in {'GIT_CURL_VERBOSE','GIT_CONFIG_COUNT','GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE'}}
+          git_env.update({
+              'GIT_TERMINAL_PROMPT': '0',
+              'GIT_CONFIG_COUNT': '3',
+              'GIT_CONFIG_KEY_0': 'http.https://github.com/.extraHeader',
+              'GIT_CONFIG_VALUE_0': 'Authorization: basic ' + encoded_auth,
+              'GIT_CONFIG_KEY_1': 'credential.helper',
+              'GIT_CONFIG_VALUE_1': '',
+              'GIT_CONFIG_KEY_2': 'http.followRedirects',
+              'GIT_CONFIG_VALUE_2': 'false',
+              'GIT_AUTHOR_NAME': 'Daniely source import',
+              'GIT_AUTHOR_EMAIL': '41898282+github-actions[bot]@users.noreply.github.com',
+              'GIT_COMMITTER_NAME': 'github-actions[bot]',
+              'GIT_COMMITTER_EMAIL': '41898282+github-actions[bot]@users.noreply.github.com',
+          })
+          
+          def command(args, cwd=None, env=None, input=None):
+              result = subprocess.run(args, cwd=cwd, env=env or git_env, input=input,
+                                      text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+              if result.returncode:
+                  detail = result.stderr.replace(token, '[redacted]').replace(encoded_auth, '[redacted]')
+                  raise RuntimeError('Command failed: ' + args[0] + '\n' + detail[-5000:])
+              return result.stdout.strip()
+          
+          def sha256_file(path):
+              h = hashlib.sha256()
+              with path.open('rb') as stream:
+                  for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                      h.update(chunk)
+              return h.hexdigest()
+          
+          root = Path(tempfile.mkdtemp(prefix='daniely-import-', dir=os.environ.get('RUNNER_TEMP')))
+          checkout = root / 'transfer'
+          command(['git', 'clone', '--depth=1', '--single-branch', '--branch', BRANCH,
+                   'https://github.com/' + REPOSITORY + '.git', str(checkout)])
+          trigger_commit = command(['git', 'rev-parse', 'HEAD'], checkout)
+          assert trigger_commit == os.environ['GITHUB_SHA'], 'Import branch changed after trigger'
+          manifest = json.loads((checkout / 'transfer/manifest.json').read_text())
+          assert manifest['source_tree'] == SOURCE_TREE
+          assert manifest['source_commit'] == SOURCE_COMMIT
+          assert manifest['file_count'] == SOURCE_FILES
+          assert manifest['source_bytes'] == SOURCE_BYTES
+          assert re.fullmatch('[0-9a-f]{40}', manifest['expected_main_sha'])
+          command(['git', 'fetch', '--depth=1', 'origin', 'refs/heads/main:refs/remotes/origin/main'], checkout)
+          main_sha = command(['git', 'rev-parse', 'refs/remotes/origin/main'], checkout)
+          assert main_sha == manifest['expected_main_sha'], 'main changed; stop without overwriting it'
+          bootstrap_workflow = command(['git', 'show', main_sha + ':' + WORKFLOW_PATH], checkout) + '\n'
+          archive = root / 'source.tar.gz'
+          with archive.open('wb') as output:
+              for index, part in enumerate(manifest['parts']):
+                  expected_path = 'transfer/source-' + str(index).zfill(5) + '.part'
+                  assert part['path'] == expected_path
+                  path = checkout / expected_path
+                  assert path.is_file() and not path.is_symlink()
+                  assert path.stat().st_size == part['size']
+                  assert sha256_file(path) == part['sha256'], 'Transfer part hash mismatch'
+                  with path.open('rb') as source:
+                      shutil.copyfileobj(source, output, 1024 * 1024)
+          assert archive.stat().st_size == manifest['archive_bytes']
+          assert sha256_file(archive) == manifest['archive_sha256'], 'Archive hash mismatch'
+          print('Archive verified:', manifest['archive_bytes'], 'bytes', flush=True)
+          
+          source_dir = root / 'source'
+          source_dir.mkdir()
+          seen = set()
+          total_bytes = 0
+          with tarfile.open(archive, 'r:gz') as tar:
+              for member in tar:
+                  path = PurePosixPath(member.name)
+                  assert not path.is_absolute() and '..' not in path.parts and '.git' not in path.parts
+                  assert member.isdir() or member.isfile(), 'Only ordinary files and directories are allowed'
+                  target = source_dir.joinpath(*path.parts)
+                  if member.isdir():
+                      target.mkdir(parents=True, exist_ok=True)
+                      continue
+                  assert member.name not in seen
+                  seen.add(member.name)
+                  total_bytes += member.size
+                  assert len(seen) <= SOURCE_FILES and total_bytes <= SOURCE_BYTES
+                  assert member.mode & 0o777 == (0o755 if member.mode & 0o111 else 0o644)
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  with tar.extractfile(member) as incoming, target.open('wb') as outgoing:
+                      shutil.copyfileobj(incoming, outgoing, 1024 * 1024)
+                  assert target.stat().st_size == member.size
+                  target.chmod(member.mode & 0o777)
+          assert len(seen) == SOURCE_FILES and total_bytes == SOURCE_BYTES
+          
+          index_env = dict(git_env)
+          index_env['GIT_INDEX_FILE'] = str(root / 'source.index')
+          git_prefix = ['git', '--git-dir=' + str(checkout / '.git'), '--work-tree=' + str(source_dir)]
+          command(git_prefix + ['read-tree', '--empty'], env=index_env)
+          command(git_prefix + ['add', '--all', '--', '.'], cwd=source_dir, env=index_env)
+          source_tree = command(git_prefix + ['write-tree'], env=index_env)
+          assert source_tree == SOURCE_TREE, 'Extracted file tree differs from the source tree'
+          print('All source files verified:', SOURCE_FILES, 'tree', source_tree, flush=True)
+          
+          # Keep the existing bootstrap workflow unchanged in this push. The importing
+          # connector can remove it after verifying the completed import.
+          workflow = source_dir / WORKFLOW_PATH
+          workflow.parent.mkdir(parents=True, exist_ok=True)
+          workflow.write_text(bootstrap_workflow)
+          workflow.chmod(0o644)
+          command(git_prefix + ['add', '--', WORKFLOW_PATH], env=index_env)
+          final_tree = command(git_prefix + ['write-tree'], env=index_env)
+          new_commit = command(['git', 'commit-tree', final_tree, '-p', main_sha], checkout,
+                               input='Import complete Daniely website sources from Sites version 258\n\nVerified original source tree: ' + SOURCE_TREE + '\n')
+          command(['git', 'push', 'origin', new_commit + ':refs/heads/main'], checkout)
+          remote_sha = command(['git', 'ls-remote', 'origin', 'refs/heads/main'], checkout).split()[0]
+          assert remote_sha == new_commit, 'Remote main verification failed'
+          print(json.dumps({'status':'complete','commit':new_commit,'source_tree':SOURCE_TREE,
+                            'final_tree':final_tree,'source_files':SOURCE_FILES,'source_bytes':SOURCE_BYTES}), flush=True)
+          summary = os.environ.get('GITHUB_STEP_SUMMARY')
+          if summary:
+              with open(summary, 'a') as output:
+                  output.write('# Daniely source import completed\n\n')
+                  output.write('Verified **23,007 source files**, matching source tree `' + SOURCE_TREE + '`.\n\n')
+                  output.write('Published commit: `' + new_commit + '`.\n')
+          command(['git', 'push', 'origin', '--delete', BRANCH], checkout)
+          print('Temporary transfer branch removed.', flush=True)
+          PY
