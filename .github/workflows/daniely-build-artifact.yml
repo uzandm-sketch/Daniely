@@ -1,0 +1,140 @@
+name: Build exact Daniely main for Sites
+
+on:
+  push:
+    branches:
+      - build/daniely-main-04179bb7
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daniely-main-04179bb7-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'uzandm-sketch/Daniely'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact application source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 04179bb7b3e5dbde83dd8ec4f3361617dbe81cef
+          path: source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: Verify source identity
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "04179bb7b3e5dbde83dd8ec4f3361617dbe81cef"
+          test "$(git rev-parse 'HEAD^{tree}')" = "14e2c04677001fa1fbc7fcbcbe094bd97ef9537c"
+          test -z "$(git status --porcelain)"
+          mkdir -p "$RUNNER_TEMP/daniely-build-result"
+          node --version
+          npm --version
+
+      - name: Install locked dependencies
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run install:ci 2>&1 | tee "$RUNNER_TEMP/daniely-build-result/install.log"
+
+      - name: Compile the complete site
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run build 2>&1 | tee "$RUNNER_TEMP/daniely-build-result/build.log"
+          test -f dist/server/index.js
+          test -d dist/client
+          git diff --exit-code
+          git diff --cached --exit-code
+
+      - name: Package output and provenance
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path, PurePosixPath
+          import subprocess
+          import tarfile
+
+          out = Path(os.environ["RUNNER_TEMP"]) / "daniely-build-result"
+          source_sha = subprocess.check_output(
+              ["git", "rev-parse", "HEAD"], text=True
+          ).strip()
+          source_tree = subprocess.check_output(
+              ["git", "rev-parse", "HEAD^{tree}"], text=True
+          ).strip()
+          assert source_sha == "04179bb7b3e5dbde83dd8ec4f3361617dbe81cef"
+          assert source_tree == "14e2c04677001fa1fbc7fcbcbe094bd97ef9537c"
+          manifest = json.loads(Path(".openai/hosting.json").read_text())
+          assert manifest["project_id"] == "appgprj_6b06821ac6848191a1d35337284b0cd9"
+          assert manifest["d1"] == "DB"
+
+          archive = out / "daniely-build-output.tar.gz"
+          subprocess.run(
+              ["tar", "-czf", str(archive), "dist", ".openai/hosting.json"],
+              check=True,
+          )
+          with tarfile.open(archive, "r:gz") as tar:
+              entries = tar.getmembers()
+              assert any(x.name == "dist/server/index.js" for x in entries)
+              assert any(x.name == ".openai/hosting.json" for x in entries)
+              for item in entries:
+                  p = PurePosixPath(item.name)
+                  assert not p.is_absolute() and ".." not in p.parts
+                  assert item.isfile() or item.isdir()
+
+          h = hashlib.sha256()
+          with archive.open("rb") as stream:
+              for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                  h.update(chunk)
+          metadata = {
+              "source_commit": source_sha,
+              "source_tree": source_tree,
+              "workflow_commit": os.environ["GITHUB_SHA"],
+              "workflow_run_id": os.environ["GITHUB_RUN_ID"],
+              "repository": os.environ["GITHUB_REPOSITORY"],
+              "archive_name": archive.name,
+              "archive_bytes": archive.stat().st_size,
+              "archive_sha256": h.hexdigest(),
+              "package_lock_sha256": hashlib.sha256(
+                  Path("package-lock.json").read_bytes()
+              ).hexdigest(),
+              "build": "npm run install:ci && npm run build",
+          }
+          assert metadata["archive_bytes"] < 256 * 1024 * 1024
+          (out / "build-provenance.json").write_text(
+              json.dumps(metadata, indent=2) + "\n"
+          )
+          (out / "sha256sums.txt").write_text(
+              h.hexdigest() + "  " + archive.name + "\n"
+          )
+          print(json.dumps(metadata, indent=2))
+          PY
+
+      - name: Upload compiled output and logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: daniely-main-04179bb7-build
+          path: ${{ runner.temp }}/daniely-build-result/
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 3
