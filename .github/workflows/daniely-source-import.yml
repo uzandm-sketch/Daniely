@@ -88,7 +88,11 @@ jobs:
           command(['git', 'fetch', '--depth=1', 'origin', 'refs/heads/main:refs/remotes/origin/main'], checkout)
           main_sha = command(['git', 'rev-parse', 'refs/remotes/origin/main'], checkout)
           assert main_sha == manifest['expected_main_sha'], 'main changed; stop without overwriting it'
-          bootstrap_workflow = command(['git', 'show', main_sha + ':' + WORKFLOW_PATH], checkout) + '\n'
+          entry = command(['git', 'ls-tree', main_sha, '--', WORKFLOW_PATH], checkout)
+          metadata, found_path = entry.split('\t', 1)
+          workflow_mode, object_type, workflow_blob = metadata.split()
+          assert found_path == WORKFLOW_PATH and object_type == 'blob'
+          assert workflow_mode in {'100644', '100755'}
           archive = root / 'source.tar.gz'
           with archive.open('wb') as output:
               for index, part in enumerate(manifest['parts']):
@@ -121,30 +125,27 @@ jobs:
                   seen.add(member.name)
                   total_bytes += member.size
                   assert len(seen) <= SOURCE_FILES and total_bytes <= SOURCE_BYTES
-                  assert member.mode & 0o777 == (0o755 if member.mode & 0o111 else 0o644)
+                  assert not member.mode & 0o7000, 'Special permission bits are not allowed'
                   target.parent.mkdir(parents=True, exist_ok=True)
                   with tar.extractfile(member) as incoming, target.open('wb') as outgoing:
                       shutil.copyfileobj(incoming, outgoing, 1024 * 1024)
                   assert target.stat().st_size == member.size
-                  target.chmod(member.mode & 0o777)
+                  target.chmod(0o755 if member.mode & 0o111 else 0o644)
           assert len(seen) == SOURCE_FILES and total_bytes == SOURCE_BYTES
           
           index_env = dict(git_env)
           index_env['GIT_INDEX_FILE'] = str(root / 'source.index')
           git_prefix = ['git', '--git-dir=' + str(checkout / '.git'), '--work-tree=' + str(source_dir)]
           command(git_prefix + ['read-tree', '--empty'], env=index_env)
-          command(git_prefix + ['add', '--all', '--', '.'], cwd=source_dir, env=index_env)
+          command(git_prefix + ['add', '--force', '--all', '--', '.'], cwd=source_dir, env=index_env)
           source_tree = command(git_prefix + ['write-tree'], env=index_env)
           assert source_tree == SOURCE_TREE, 'Extracted file tree differs from the source tree'
           print('All source files verified:', SOURCE_FILES, 'tree', source_tree, flush=True)
           
           # Keep the existing bootstrap workflow unchanged in this push. The importing
           # connector can remove it after verifying the completed import.
-          workflow = source_dir / WORKFLOW_PATH
-          workflow.parent.mkdir(parents=True, exist_ok=True)
-          workflow.write_text(bootstrap_workflow)
-          workflow.chmod(0o644)
-          command(git_prefix + ['add', '--', WORKFLOW_PATH], env=index_env)
+          command(git_prefix + ['update-index', '--add', '--cacheinfo',
+                               workflow_mode + ',' + workflow_blob + ',' + WORKFLOW_PATH], env=index_env)
           final_tree = command(git_prefix + ['write-tree'], env=index_env)
           new_commit = command(['git', 'commit-tree', final_tree, '-p', main_sha], checkout,
                                input='Import complete Daniely website sources from Sites version 258\n\nVerified original source tree: ' + SOURCE_TREE + '\n')
@@ -159,6 +160,10 @@ jobs:
                   output.write('# Daniely source import completed\n\n')
                   output.write('Verified **23,007 source files**, matching source tree `' + SOURCE_TREE + '`.\n\n')
                   output.write('Published commit: `' + new_commit + '`.\n')
-          command(['git', 'push', 'origin', '--delete', BRANCH], checkout)
-          print('Temporary transfer branch removed.', flush=True)
+          try:
+              command(['git', 'push', '--force-with-lease=refs/heads/' + BRANCH + ':' + trigger_commit,
+                       'origin', ':refs/heads/' + BRANCH], checkout)
+              print('Temporary transfer branch removed.', flush=True)
+          except RuntimeError:
+              print('Sources imported successfully. Temporary transfer branch retained for follow-up cleanup.', flush=True)
           PY
