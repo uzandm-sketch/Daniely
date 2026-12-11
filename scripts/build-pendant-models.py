@@ -137,44 +137,51 @@ def circle_row(directions, radii, z):
 
 
 def gallery_rails(cut, tri, r, axes, depth, gauge, reinforcement):
-    # The rear wire is a continuous polished contour independent of pavilion facets.
-    # On step and fancy cuts round over the corners, preserving the outline and cleft.
+    # Atelier references: broad, rounded rectangular rails rather than thin
+    # circular wires. Measured CAD rails are around 1 mm high on the 7 mm
+    # round / 10 x 7 mm oval; retain a smaller but substantial section on
+    # other sizes. All dimensions below are in physical mm.
     if cut in ("oval", "round"):
         smooth_r = 1 / np.linalg.norm(RAYS / axes, axis=1)
     else:
         smooth_r = gaussian_filter1d(r, 11, mode="wrap")
-    rear_spine = .82 * smooth_r
     directions = RAYS[::8]
     bevel = np.arange(28) * 2 * np.pi / 28
-    rear_wire = .30 * gauge * reinforcement
-    rear_z = -depth + rear_wire
-    # Keep the rear wire out of the heart's cleft even at the smallest carat.
-    rim = r[::8] - .115
-    rear_centres = rear_spine[::8]
-    if cut == "heart":
-        over = np.maximum(0, rear_centres + rear_wire - rim)
-        rear_centres = rear_centres - np.maximum(over, gaussian_filter1d(over, 1.7, mode="wrap"))
-    back = [circle_row(directions, rear_centres + rear_wire*np.cos(a),
-                       rear_z + rear_wire*np.sin(a)) for a in bevel]
+    # Superellipse cross section: broad vertical faces, softened corners.
+    horizontal = np.sign(np.cos(bevel)) * np.abs(np.cos(bevel))**.38
+    vertical = np.sign(np.sin(bevel)) * np.abs(np.sin(bevel))**.38
+    factor = gauge * reinforcement
+    rear_half_width = .46 * factor
+    rear_half_height = .48 * factor
+    rear_z = -depth + rear_half_height
+    rim = r[::8] - .075
+    rear_centres = .82 * smooth_r[::8]
+    over = np.maximum(0, rear_centres + rear_half_width - rim)
+    rear_centres -= np.maximum(over, gaussian_filter1d(over, 1.7, mode="wrap"))
+    rear_spine = np.interp(ANGLES, ANGLES[::8], rear_centres, period=2*np.pi)
+    back = [circle_row(directions, rear_centres + rear_half_width*x,
+                       rear_z + rear_half_height*y) for x,y in zip(horizontal,vertical)]
 
-    # Lower the upper bearing until the actual pavilion leaves room for the
-    # centre of the wire and the rounded lip, both inside the face-up outline.
+    # Keep the upper bearing under the outline and against the actual pavilion.
+    # The upper lip can taper near the girdle while the lower face stays broad.
     def inner_radius(z):
         return bearing.radii(section(tri, z), directions) + .012
 
     bearing_top = -.12
-    half_height = .33 * reinforcement
+    half_height = .55 * factor
     while ((inner_radius(bearing_top) + .035 > rim).any() or
            (inner_radius(bearing_top - half_height) + .24*gauge*reinforcement > rim).any()):
         bearing_top -= .035
         if bearing_top < -1.5:
             raise ValueError(f"Insufficient clearance for the {cut} gallery")
     front = []
-    for a in bevel:
-        z = bearing_top + half_height*(np.sin(a)-1)
+    for x,y in zip(horizontal,vertical):
+        z = bearing_top + half_height*(y-1)
         inner = inner_radius(z)
-        width = np.minimum(.34*gauge*reinforcement, rim-inner)
-        front.append(circle_row(directions, inner + .5*(1+np.cos(a))*width, z))
+        width = np.minimum(.90*factor, rim-inner)
+        if (width <= 0).any():
+            raise ValueError(f"Upper rail outside {cut} outline")
+        front.append(circle_row(directions, inner + .5*(1+x)*width, z))
     return periodic_surface(front), periodic_surface(back), rear_spine, rear_z
 
 
@@ -266,8 +273,8 @@ def claw(tri, angle, r, rear_spine, rear_z, gauge, reinforcement, fold=0.):
     tangent = np.array([-radial[1], radial[0]])
     girdle = radius(r, angle)
     root = radius(rear_spine, angle)
-    wire = .27*gauge*reinforcement
-    shaft = girdle + .115*gauge + .27*gauge*(reinforcement-1)
+    wire = .58*gauge*reinforcement
+    shaft = girdle + .115*gauge + .5*(wire-.27*gauge)
     weld_z = -.48
     t = np.linspace(0, 1, 22)
     ease = t*t*(3-2*t)
@@ -289,7 +296,8 @@ def claw(tri, angle, r, rear_spine, rear_z, gauge, reinforcement, fold=0.):
     path_r, path_z = np.r_[stem_r, head_r], np.r_[stem_z, head_z]
     slope = unit(np.stack((np.gradient(path_r), np.gradient(path_z)), axis=1))
     # Carry the heavier section through the shank and ease it out over the crown.
-    head_wire = .27*gauge*(1+(reinforcement-1)*(1-u)**2)
+    # Keep the rounded finished head smaller than the substantial stem.
+    head_wire = .36*gauge + (wire-.36*gauge)*(1-u)**2
     width = np.r_[np.full(len(t), wire), head_wire*(1-u**1.9)]
     thickness = np.r_[np.full(len(t), wire), head_wire*(1-u**1.4)*(1-.30*u)]
     sides = 24
